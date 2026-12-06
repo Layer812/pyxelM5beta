@@ -1,0 +1,743 @@
+import pyxel as p
+import time
+from assets import SPRITES, FONT_CHARS, FONT_UV
+from audio import Audio
+
+W, H = 240, 240
+GROUND = 198
+TOUCH_COL = W // 4
+BRAKE_SPEED = 48.0
+GOAL = 6900
+FPS = 30
+CHAR_KEY = 3
+KICK_TIME = 0.5
+POWER_TIME = 4.0
+POWER_MULT = 1.5
+DAYS = ("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY")
+LIMITS = (80, 75, 70, 65, 60)
+AGGRESSION = (1.0, 1.12, 1.24, 1.36, 1.50)
+START_KEYS = (p.KEY_SPACE, p.KEY_Z, p.KEY_X, p.KEY_C, p.KEY_UP, p.KEY_DOWN, p.KEY_RIGHT, p.KEY_LEFT, p.MOUSE_BUTTON_LEFT)
+# Enemy attacks: one active windup, two reusable projectile slots.
+ENEMY_KICK_START = .36
+ENEMY_KICK_END = .52
+ENEMY_THROW_TIME = .38
+BALL_SPEED = 105.0
+
+def kick_frame(remaining):
+    elapsed = KICK_TIME - remaining
+    # Frame 1 is the extended foot in both ground and air sets.
+    if elapsed < 0.08:
+        return 0
+    if elapsed < 0.40:
+        return 1
+    if elapsed < 0.45:
+        return 2
+    return 3
+
+# kind: drone, box, wall, civilian, enemy, puddle, hole, bar, fence
+WIDTH = (24, 32, 100, 20, 24, 40, 48, 32, 48)
+HEIGHT = (24, 28, 36, 32, 36, 4, 0, 28, 24)
+
+# Several compact course patterns, rotated by section.
+# This improves variety without loading large stage data.
+PATTERNS = (
+    ((120,3),(225,3),(355,1),(560,4),(670,4),(850,7),(1060,8),(1230,6),(1500,2),(1700,0)),
+    ((95,4),(245,1),(425,3),(550,3),(780,0),(1000,7),(1210,4),(1320,4),(1500,6),(1690,3)),
+    ((125,1),(300,4),(495,7),(680,3),(800,3),(980,2),(1180,0),(1390,8),(1580,4),(1730,6)),
+    ((120,3),(300,0),(505,1),(690,4),(805,4),(990,8),(1140,7),(1320,3)),
+)
+TITLE_WAVE = ("wave0", "wave1", "wave2", "wave1")
+# Local patrols stay within 20 px of their anchor. No per-person timers.
+MOTION_MARGIN = 20
+
+def motion_offset(i, kind, anim, aggression=1.0):
+    style = (i + i // 3) % 4
+    if style == 0:
+        return 0
+    speed = (10 + style * 5) if kind == 3 else (18 + style * 8)
+    phase = (int(anim * speed * (aggression if kind == 4 else 1.0)) + i * 23) % 100
+    if phase < 10:
+        return -20
+    if phase < 50:
+        return phase - 30
+    if phase < 60:
+        return 20
+    return 80 - phase
+
+def person_pose(i, kind, anim, aggression=1.0):
+    offset = motion_offset(i, kind, anim, aggression)
+    previous = motion_offset(i, kind, anim - .10, aggression)
+    flip = offset < previous if offset != previous else True
+    frame = int(anim * (5 + i % 4 + (2 if kind == 4 else 0))) % 4 if offset != previous else 0
+    return frame, flip
+
+def drone_y(anim):
+    phase = int(anim * 16) % 16
+    return GROUND - 38 + min(phase, 16 - phase) // 2
+
+def cube_y(anim):
+    phase = int(anim * 10) % 12
+    return GROUND - 58 + min(phase, 12 - phase) // 2
+
+def clock():
+    return time.monotonic()
+
+def sprite(name, x, y, flip=False):
+    b, u, v, w, h = SPRITES[name]
+    p.blt(int(x), int(y), b, u, v, -w if flip else w, h, CHAR_KEY if b < 2 else 0)
+
+def big_text(x, y, text):
+    # 10x14 bitmap glyphs; no per-glyph geometry or extra image bank.
+    for ch in text:
+        if ch != " ":
+            i = FONT_CHARS.find(ch)
+            if i >= 0:
+                u, v = FONT_UV[i]
+                p.blt(x, y, 0, u, v, 10, 14, CHAR_KEY)
+        x += 12
+
+def center_text(y, text):
+    big_text((W - len(text) * 12 + 2) // 2, y, text)
+
+class Game:
+    def __init__(self):
+        p.init(W, H, title="DENKO DASH!", fps=FPS)
+        for i in range(3):
+            p.images[i].load(0, 0, "bank%d.png" % i)
+        self.audio = Audio()
+        self.stage = 0
+        self.records = [None] * 5
+        self.best = None
+        self.mode = 0
+        self.last = clock()
+        self.anim = 0.0
+        self.title_tick = 0.0
+        self.course = []
+        self.first = 0
+        self.audio.music()
+        p.run(self.update, self.draw)
+
+    def build_course(self):
+        self.course = []
+        sections = range(0, GOAL, 1800)
+        for seg, base in enumerate(sections):
+            pattern = PATTERNS[seg % len(PATTERNS)]
+            shift = ((seg * 29) % 41) - 20
+            for idx, (offset, kind) in enumerate(pattern):
+                dx = shift if idx % 3 != 1 else -(shift // 2)
+                x = base + offset + dx
+                if x < GOAL - 150:
+                    self.course.append([x, kind, 0])
+        self.course.sort()
+        self.first = 0
+        self.enemy_used = bytearray(len(self.course))
+        self.enemy_offsets = bytearray(len(self.course))
+        self.enemy_active = -1
+        self.enemy_time = 0.0
+        self.balls = [[0.0, 0.0], [0.0, 0.0]]  # x, remaining lifetime
+
+    def enemy_x(self, i):
+        anchor = self.course[i][0]
+        if self.enemy_used[i]:
+            return anchor + self.enemy_offsets[i] - MOTION_MARGIN
+        return anchor + motion_offset(i, 4, self.anim, AGGRESSION[self.stage])
+
+    def powered(self):
+        return self.elapsed < self.power_until
+
+    def enemy_tick(self, d):
+        powered = self.powered()
+        body = 14 if self.slide > 0 else 30
+        # Fixed-size projectile pool. No append or allocations during flight.
+        for ball in self.balls:
+            if ball[1] <= 0:
+                continue
+            ball[0] -= BALL_SPEED * AGGRESSION[self.stage] * d
+            ball[1] -= d
+            if ball[0] < self.x - 80:
+                ball[1] = 0.0
+                continue
+            if abs(ball[0] - self.x) < 13 and self.y > GROUND - 28 and self.y - body < GROUND - 18:
+                ball[1] = 0.0
+                if not powered:
+                    self.penalty(1.5, 3, -1)
+                    return
+        i = self.enemy_active
+        if i >= 0:
+            if self.course[i][2]:
+                self.enemy_active = -1
+                return
+            previous = self.enemy_time
+            self.enemy_time += d * AGGRESSION[self.stage]
+            t = self.enemy_time
+            x = self.enemy_x(i)
+            if i % 4 in (0, 2):
+                if not powered and ENEMY_KICK_START <= t < ENEMY_KICK_END and self.x + 8 > x - 25 and self.x - 8 < x + 24 and self.y > GROUND - 22 and self.y - body < GROUND - 6:
+                    self.enemy_active = -1
+                    self.penalty(1.5, 3, i)
+                    return
+            elif previous < ENEMY_THROW_TIME <= t:
+                for ball in self.balls:
+                    if ball[1] <= 0:
+                        ball[0] = x - 5
+                        ball[1] = 1.8
+                        break
+            if t >= .85:
+                self.enemy_active = -1
+            return
+        for i in range(self.first, len(self.course)):
+            anchor, kind, done = self.course[i]
+            if anchor > self.x + 165:
+                break
+            if kind != 4 or done or self.enemy_used[i]:
+                continue
+            x = self.enemy_x(i)
+            distance = x - self.x
+            limit = 62 / AGGRESSION[self.stage] if i % 4 in (0, 2) else 123 + self.stage * 4
+            if 0 < distance <= limit:
+                self.enemy_offsets[i] = int(x - anchor) + MOTION_MARGIN
+                self.enemy_used[i] = 1
+                self.enemy_active = i
+                self.enemy_time = 0.0
+                break
+
+    def reset(self):
+        self.best = self.records[self.stage]
+        self.limit = LIMITS[self.stage]
+        self.x = 0.0
+        self.y = float(GROUND)
+        self.v = 0.0
+        self.grounded = True
+        self.kick = 0.0
+        self.kick_air = False
+        self.brake = False
+        self.slide = 0.0
+        self.stop = 0.0
+        self.reason = 0
+        self.hit = -1
+        self.hit_frame = 0
+        self.hit_x = 0
+        self.hit_flip = True
+        self.elapsed = 0.0
+        self.power_until = 0.0
+        self.fall_exit = None
+        self.retry_armed = False
+        self.retry_requested = False
+        self.start = clock()
+        self.last = self.start
+        self.anim = 0.0
+        self.mode = 1
+        self.build_course()
+        self.audio.silence()
+        self.audio.music()
+        self.audio.effect(26)
+
+    def penalty(self, seconds, reason, idx):
+        self.stop = seconds
+        self.reason = reason
+        self.hit = idx
+        if reason == 1:
+            anchor = self.course[idx][0]
+            self.hit_x = anchor + motion_offset(idx, 3, self.anim)
+            self.hit_frame, self.hit_flip = person_pose(idx, 3, self.anim)
+        self.kick = 0
+        self.slide = 0
+        self.audio.silence()
+        self.audio.effect(29 if reason == 1 else 30)
+
+    def start_pressed(self):
+        for key in START_KEYS:
+            if p.btnp(key):
+                return True
+        return False
+
+    def start_held(self):
+        for key in START_KEYS:
+            if p.btn(key):
+                return True
+        return False
+
+    def update(self):
+        now = clock()
+        dt = min(0.15, max(0.0, now - self.last))
+        self.last = now
+        self.title_tick += dt
+
+        if self.mode == 0:
+            self.audio.tick(False)
+            if self.start_pressed():
+                self.reset()
+            return
+
+        if self.mode == 3:
+            # Saturday is terminal, not a sixth playable stage.
+            if not self.start_held():
+                self.retry_armed = True
+            if self.retry_armed and now >= self.retry_after and self.start_pressed():
+                p.images[2].load(0, 0, "bank2.png")
+                self.stage = 0
+                self.mode = 0
+                self.audio.silence()
+                self.audio.music()
+            return
+
+        if self.mode == 2:
+            if self.stage == 4 and self.elapsed <= self.limit and now >= self.retry_after + 2.0:
+                self.end_week()
+                return
+            # Accept a new edge OR a held button after release. Do not
+            # automatically retry from a key held when crossing the goal.
+            held = self.start_held()
+            if not held:
+                self.retry_armed = True
+            if self.start_pressed() or (self.retry_armed and held):
+                self.retry_requested = True
+            if self.retry_requested and now >= self.retry_after:
+                if self.elapsed <= self.limit:
+                    if self.stage == 4:
+                        self.end_week()
+                        return
+                    self.stage += 1
+                self.reset()
+            return
+
+        self.elapsed = now - self.start
+        self.anim += dt
+        if self.stop > 0:
+            self.stop = max(0.0, self.stop - dt)
+            return
+        if self.fall_exit is not None:
+            self.audio.tick(self.elapsed >= self.limit - 10)
+            self.step(dt)
+            return
+
+        self.audio.tick(self.elapsed >= self.limit - 10)
+        jump = (
+            p.btnp(p.KEY_Z)
+            or p.btnp(p.KEY_UP)
+            or p.btnp(p.KEY_SPACE)
+            or (p.btnp(p.MOUSE_BUTTON_LEFT) and TOUCH_COL <= p.mouse_x < TOUCH_COL * 2)
+        )
+        kick = p.btnp(p.KEY_X) or p.btnp(p.KEY_RIGHT) or (p.btnp(p.MOUSE_BUTTON_LEFT) and TOUCH_COL * 2 <= p.mouse_x < TOUCH_COL * 3)
+        slide = (
+            p.btnp(p.KEY_C)
+            or p.btnp(p.KEY_DOWN)
+            or (p.btnp(p.MOUSE_BUTTON_LEFT) and p.mouse_x >= TOUCH_COL * 3)
+        )
+        self.brake = p.btn(p.KEY_LEFT) or (p.btn(p.MOUSE_BUTTON_LEFT) and p.mouse_x < TOUCH_COL)
+        if jump and self.grounded:
+            self.v = -240.0
+            self.grounded = False
+            self.slide = 0
+            self.audio.effect(27)
+        self.kick = max(0.0, self.kick - dt)
+        self.slide = max(0.0, self.slide - dt)
+        if kick and self.kick <= 0.0 and self.slide <= 0.0:
+            self.kick = KICK_TIME
+            self.kick_air = not self.grounded
+            self.audio.effect(28)
+        if slide and self.grounded and self.kick <= 0.0:
+            self.slide = 0.65
+
+        n = max(1, int(dt * 120) + 1)
+        for _ in range(n):
+            self.step(dt / n)
+            if self.stop > 0 or self.mode != 1:
+                break
+
+    def step(self, d):
+        oldy = self.y
+        if self.fall_exit is not None:
+            self.v += 660 * d
+            self.y += self.v * d
+            if self.y > GROUND + 65:
+                self.x = max(self.x, self.fall_exit)
+                self.fall_exit = None
+                self.y = float(GROUND)
+                self.v = 0.0
+                self.grounded = True
+                self.penalty(3.0, 2, -1)
+            return
+        powered = self.powered()
+        speed = BRAKE_SPEED if self.brake else 120.0
+        if powered:
+            speed *= POWER_MULT
+        for i in range(self.first, len(self.course)):
+            x, k, done = self.course[i]
+            if x > self.x + 40:
+                break
+            if not powered and k == 5 and x - 8 < self.x < x + WIDTH[k] and self.y >= GROUND - 1:
+                speed = min(speed, 55.0)
+        self.x += speed * d
+        self.v += 660 * d
+        self.y += self.v * d
+        self.grounded = False
+        floor = GROUND
+        hole = False
+        hole_exit = 0
+        while self.first < len(self.course) and self.course[self.first][0] + WIDTH[self.course[self.first][1]] < self.x - 150 - MOTION_MARGIN:
+            self.first += 1
+
+        for i in range(self.first, len(self.course)):
+            x, k, done = self.course[i]
+            w = WIDTH[k]
+            h = HEIGHT[k]
+            if x > self.x + 44 + MOTION_MARGIN:
+                break
+            if done and k != 2:
+                continue
+            if k == 3:
+                x += motion_offset(i, k, self.anim)
+            elif k == 4:
+                x = self.enemy_x(i)
+            overlap = self.x + 8 > x and self.x - 8 < x + w
+            if k == 6 and x + 4 < self.x < x + w - 4:
+                hole = True
+                hole_exit = x + w + 12
+            if k in (1, 2, 8) and overlap and oldy <= GROUND - h + 1 and self.y >= GROUND - h and self.v >= 0:
+                floor = min(floor, GROUND - h)
+
+            # The existing wall entry's done bit records its cube pickup;
+            # it never removes the wall or its landing surface.
+            if k == 2 and not done:
+                cx = x + w // 2
+                cy = cube_y(self.anim)
+                if abs(self.x - cx) < 16 and self.y > cy and self.y - 30 < cy + 14:
+                    self.course[i][2] = 1
+                    self.power_until = self.elapsed + POWER_TIME
+                    powered = True
+                    self.audio.effect(26)
+
+            attack = self.kick > 0 or self.slide > 0
+            reach = 28 if self.kick > 0 else 18
+            body = 14 if self.slide > 0 else 30
+
+            if powered:
+                if k == 3:
+                    # Invincible Denko does not hurt pedestrians.
+                    continue
+                if k in (1, 4) and self.x + 18 > x and self.x - 8 < x + w and self.y > GROUND - h and self.y - body < GROUND:
+                    self.course[i][2] = 1
+                    continue
+                if k == 0 and self.x + 18 > x and self.x - 8 < x + w and self.y > drone_y(self.anim) and self.y - body < drone_y(self.anim) + 18:
+                    self.course[i][2] = 1
+                    continue
+                if k in (0, 7):
+                    continue
+
+            if k in (1, 3, 4) and attack and self.x + reach > x and self.x - 8 < x + w and self.y > GROUND - h and self.y - body < GROUND:
+                self.course[i][2] = 1
+                if k == 3:
+                    self.penalty(2.0, 1, i)
+                    return
+                continue
+
+            if k == 0:
+                top = drone_y(self.anim)
+                bottom = top + 18
+                if self.y > top and self.y - body < bottom:
+                    if self.kick > 0 and self.kick_air and self.x + reach > x and self.x - 8 < x + w:
+                        self.course[i][2] = 1
+                        continue
+                    if overlap:
+                        self.course[i][2] = 1
+                        self.penalty(1.5, 3, i)
+                        return
+                continue
+
+            if not overlap:
+                continue
+            if k == 1 and self.y > GROUND - h + 3 and oldy > GROUND - h + 1:
+                self.x = min(self.x, x - 8)
+                self.v = -205.0
+                self.grounded = False
+                self.y = min(self.y, GROUND - 1)
+            if k == 7 and self.y > GROUND - 45 and self.y - body < GROUND - 25:
+                self.course[i][2] = 1
+                self.penalty(1.0, 3, i)
+                return
+
+        if (not hole or floor < GROUND) and self.v >= 0 and self.y >= floor and oldy <= floor + 2:
+            self.y = float(floor)
+            self.v = 0.0
+            self.grounded = True
+        if hole and floor == GROUND and self.y >= GROUND and self.v >= 0:
+            # A boost cannot bridge a hole by speed alone. Falling starts
+            # at the missing floor and uses the same recovery penalty.
+            self.fall_exit = hole_exit
+            self.power_until = 0.0
+            self.grounded = False
+            self.kick = 0.0
+            self.slide = 0.0
+            return
+        if self.y > GROUND + 65:
+            self.x += 55
+            self.y = float(GROUND)
+            self.v = 0.0
+            self.grounded = True
+            self.power_until = 0.0
+            self.penalty(3.0, 2, -1)
+            return
+        self.enemy_tick(d)
+        if self.stop > 0:
+            return
+        if self.x >= GOAL:
+            self.mode = 2
+            self.retry_after = clock() + .45
+            self.retry_armed = not self.start_held()
+            self.retry_requested = False
+            self.audio.silence()
+            self.audio.effect(31 if self.elapsed <= self.limit else 32)
+            if self.best is None or self.elapsed < self.best:
+                self.best = self.elapsed
+                self.records[self.stage] = self.best
+
+    def end_week(self):
+        self.audio.silence()
+        # Overwrite existing bank 2 only after all five days are cleared.
+        p.images[2].load(0, 0, "saturday.png")
+        self.course = []
+        self.enemy_used = bytearray()
+        self.enemy_offsets = bytearray()
+        self.mode = 3
+        self.retry_after = clock() + 1.0
+        self.retry_armed = False
+        self.audio.saturday()
+
+    def background(self, cam):
+        p.cls(12)
+        off = int(cam * 0.08) % 256
+        for x in range(-off, W, 256):
+            p.blt(x, 46, 2, 0, 232, 256, 16)
+        off = int(cam * 0.15) % 256
+        for x in range(-off, W, 256):
+            p.blt(x, GROUND - 32, 2, 0, 72, 256, 32)
+        for j in range(W // 64 + 2):
+            idx = int(cam * 0.4) // 64 + j
+            sprite("b%d" % (1 + idx % 6), j * 64 - int(cam * 0.4) % 64, GROUND - 64)
+        p.rect(0, GROUND, W, H - GROUND, 1)
+        p.rect(0, GROUND, W, 5, 13)
+        for j in range(W // 16 + 2):
+            p.rect(j * 16 - int(cam) % 16, GROUND + 14, 8, 2, 6)
+
+    def title_label(self, cx, y, text):
+        # Intermediate 8x11 font, title only. No extra bitmap or image bank.
+        glyphs = (('D',(30,17,17,17,17,17,30)),
+                  ('E',(31,16,16,30,16,16,31)),
+                  ('I',(31,4,4,4,4,4,31)),
+                  ('K',(17,18,20,24,20,18,17)),
+                  ('L',(16,16,16,16,16,16,31)),
+                  ('M',(17,27,21,21,17,17,17)),
+                  ('N',(17,25,21,19,17,17,17)),
+                  ('O',(14,17,17,17,17,17,14)),
+                  ('P',(30,17,17,30,16,16,16)),
+                  ('S',(15,16,16,14,1,1,30)))
+        xb = (0, 2, 3, 5, 6, 8)
+        yb = (0, 2, 3, 5, 6, 8, 9, 11)
+        x = cx - (len(text) * 9 - 1) // 2
+        for ch in text:
+            for letter, rows in glyphs:
+                if letter != ch:
+                    continue
+                for r in range(7):
+                    c = 0
+                    while c < 5:
+                        if not (rows[r] & (16 >> c)):
+                            c += 1
+                            continue
+                        first = c
+                        while c < 5 and rows[r] & (16 >> c):
+                            c += 1
+                        p.rect(x + xb[first], y + yb[r], xb[c] - xb[first], yb[r+1] - yb[r], 7)
+                break
+            x += 9
+
+    def draw_title(self):
+        p.cls(1)
+        p.rectb(3, 3, W - 6, H - 6, 7)
+        sprite("title", (W - 126) // 2, 14)
+        sprite("message", (W - 156) // 2, 35)
+        p.line(9, 60, W - 10, 60, 13)
+        sprite("portrait", 77, 71 + int(self.title_tick * 2) % 2)
+        for i in range(6):
+            sprite("n%d_0" % i, 11 + (i % 2) * 27, 70 + (i // 2) * 34)
+        for i in range(4):
+            sprite("e%d_0" % i, 178 + (i % 2) * 27, 70 + (i // 2) * 37, True)
+        sprite("drone", 191, 145)
+        self.title_label(38, 182, "PEOPLE")
+        self.title_label(120, 182, "DENKO")
+        self.title_label(202, 182, "ENEMIES")
+        p.rect(24, 208, 192, 22, 5 if int(self.title_tick * 3) % 2 else 8)
+        p.rectb(24, 208, 192, 22, 7)
+        center_text(212, "PRESS TO START")
+
+    def draw(self):
+        if self.mode == 3:
+            p.blt(0, 0, 2, 0, 0, W, H)
+            return
+        if self.mode == 0:
+            self.draw_title()
+            return
+
+        cam = max(0, int(self.x) - 48)
+        self.background(cam)
+        if GOAL - cam < W + 100:
+            sprite("b0", GOAL - cam - 20, GROUND - 64)
+
+        for i in range(self.first, len(self.course)):
+            x, k, done = self.course[i]
+            if x - cam > W + MOTION_MARGIN:
+                break
+            if done and k != 2 and not (self.stop > 0 and self.hit == i and k == 3):
+                continue
+            if k == 3:
+                x = self.hit_x if done else x + motion_offset(i, k, self.anim)
+            elif k == 4:
+                x = self.enemy_x(i)
+            sx = int(x - cam)
+            if sx >= W or sx + WIDTH[k] < 0:
+                continue
+            if k == 0:
+                yy = drone_y(self.anim)
+                sprite("drone", sx, yy)
+                p.rect(sx + 16, yy + 7, 3, 3, 8 if int(self.anim * 8) % 2 else 10)
+            elif k == 1:
+                sprite("o2", sx, GROUND - 28)
+            elif k == 2:
+                p.rect(sx, GROUND - 36, 100, 36, 13)
+                p.rect(sx, GROUND - 36, 100, 3, 7)
+                for r in range(3):
+                    p.line(sx, GROUND - 25 + r * 12, sx + 99, GROUND - 25 + r * 12, 5)
+                    for j in range(5):
+                        p.line(sx + j * 20 + (r % 2) * 8, GROUND - 35 + r * 12, sx + j * 20 + (r % 2) * 8, GROUND - 25 + r * 12, 5)
+                if not done:
+                    cx = sx + WIDTH[k] // 2
+                    cy = cube_y(self.anim)
+                    p.rect(cx - 8, cy, 16, 14, 1)
+                    p.rect(cx - 7, cy + 1, 14, 12, 11)
+                    p.rect(cx - 5, cy + 2, 10, 9, 10)
+                    p.line(cx - 5, cy + 2, cx + 4, cy + 2, 7)
+                    p.line(cx - 5, cy + 3, cx - 5, cy + 10, 7)
+                    p.line(cx + 4, cy + 3, cx + 4, cy + 10, 9)
+                    p.line(cx - 4, cy + 10, cx + 4, cy + 10, 9)
+                    p.line(cx - 2, cy + 4, cx + 2, cy + 4, 7)
+                    p.line(cx, cy + 4, cx, cy + 9, 7)
+            elif k == 3:
+                if done:
+                    recoil = 3 if self.stop > 1.7 else 0
+                    sprite("n%d_%d" % (i % 6, self.hit_frame), sx + recoil, GROUND - 32 - recoil, self.hit_flip)
+                    if self.stop > 1.7:
+                        big_text(sx + 2, GROUND - 56, "!!")
+                        p.line(sx - 2, GROUND - 38, sx - 5, GROUND - 41, 7)
+                        p.line(sx + 20, GROUND - 38, sx + 23, GROUND - 41, 7)
+                    else:
+                        p.line(sx + 7, GROUND - 37, sx + 10, GROUND - 34, 8)
+                        p.line(sx + 13, GROUND - 37, sx + 10, GROUND - 34, 8)
+                else:
+                    frame, flip = person_pose(i, k, self.anim, AGGRESSION[self.stage])
+                    sprite("n%d_%d" % (i % 6, frame), sx, GROUND - 32, flip)
+            elif k == 4:
+                frame, flip = person_pose(i, k, self.anim, AGGRESSION[self.stage])
+                if i == self.enemy_active:
+                    t = self.enemy_time
+                    is_kick = i % 4 in (0, 2)
+                    windup = ENEMY_KICK_START if is_kick else ENEMY_THROW_TIME
+                    if t < windup:
+                        sprite("e%d_0" % (i % 4), sx, GROUND - 36, True)
+                        big_text(max(0, min(W - 72, sx - 14)), GROUND - 54, "KICK!" if is_kick else "THROW!")
+                    elif t < (ENEMY_KICK_END if is_kick else .60):
+                        if is_kick:
+                            sprite("ek%d" % (i % 4), sx - 20, GROUND - 36, True)
+                        else:
+                            sprite("ea%d" % (i % 4), sx - 8, GROUND - 36, True)
+                    else:
+                        sprite("e%d_0" % (i % 4), sx, GROUND - 36, True)
+                else:
+                    sprite("e%d_%d" % (i % 4, 0 if self.enemy_used[i] else frame), sx, GROUND - 36, True if self.enemy_used[i] else flip)
+            elif k == 5:
+                sprite("o11", sx, GROUND - 8)
+            elif k == 6:
+                p.rect(sx, GROUND, 48, H - GROUND, 0)
+            elif k == 7:
+                p.rect(sx + 28, GROUND - 45, 4, 45, 5)
+                p.rect(sx, GROUND - 45, 32, 20, 10)
+                for j in range(4):
+                    p.rect(sx + j * 8, GROUND - 45, 4, 20, 0)
+                p.rectb(sx, GROUND - 45, 32, 20, 7)
+                big_text(sx - 12, GROUND - 62, "SLIDE")
+            elif k == 8:
+                sprite("o7", sx, GROUND - 24)
+
+        for ball in self.balls:
+            if ball[1] > 0:
+                bx = int(ball[0] - cam)
+                if -5 <= bx <= W + 5:
+                    p.rect(bx - 4, GROUND - 27, 9, 9, 8)
+                    p.rect(bx - 3, GROUND - 26, 7, 7, 10)
+                    p.rect(bx - 1, GROUND - 25, 4, 3, 7)
+                    p.line(bx - 2, GROUND - 18, bx + 2, GROUND - 18, 8)
+        hx = int(self.x - cam) - 14
+        hy = int(self.y) - 40
+        if self.mode == 2:
+            name = "idle0" if self.elapsed <= self.limit else "bow2"
+        elif self.stop > 0:
+            name = (
+                ("bow0" if self.stop > 1.7 else "bow1" if self.stop > 0.4 else "bow2")
+                if self.reason == 1
+                else "slide2" if self.reason == 2 else "hurt1"
+            )
+        elif self.kick > 0:
+            name = ("air" if self.kick_air else "kick") + str(kick_frame(self.kick))
+        elif self.slide > 0:
+            name = "slide%d" % (0 if self.slide > 0.45 else 1)
+        elif not self.grounded:
+            name = "jump%d" % (0 if self.v < -120 else 1 if self.v < 0 else 2 if self.v < 120 else 3)
+        else:
+            name = "run%d" % (int(self.anim * (10 if self.brake and self.powered() else 7 if self.brake else 21 if self.powered() else 14)) % 8)
+        sprite(name, hx, hy)
+        if self.mode == 1 and self.powered():
+            # Small speed streaks; the character remains fully visible.
+            p.line(hx - 9, hy + 14, hx - 1, hy + 14, 10)
+            p.line(hx - 15, hy + 25, hx - 2, hy + 25, 7)
+            p.line(hx - 7, hy + 34, hx, hy + 34, 11)
+
+        p.rect(0, 0, W, 25, 8 if self.elapsed > self.limit - 10 else 4 if self.elapsed > self.limit - 20 else 1)
+        big_text(5, 5, "%05.1f/%d" % (self.elapsed, self.limit))
+        big_text(174, 5, "%3d%%" % min(100, int(self.x * 100 / GOAL)))
+        center_text(29, DAYS[self.stage])
+        if self.elapsed > self.limit and self.mode == 1:
+            p.rect(154, 47, 86, 20, 8)
+            big_text(165, 50, "LATE!")
+        if self.brake and self.mode == 1 and self.stop <= 0:
+            p.rect(0, 47, 72, 20, 1)
+            big_text(6, 50, "BRAKE")
+        if self.mode == 1 and self.powered():
+            remaining = max(0.0, self.power_until - self.elapsed)
+            p.rect(8, 68, W - 16, 25, 1)
+            center_text(70, "POWER %.1f" % remaining)
+            p.rect(12, 86, W - 24, 4, 5)
+            p.rect(12, 86, max(1, int((W - 24) * remaining / POWER_TIME)), 4, 10)
+        if self.stop > 0:
+            p.rect(8, 90, W - 16, 26, 1)
+            center_text(96, "SORRY! +2 SEC" if self.reason == 1 else "WATCH YOUR STEP!" if self.reason == 2 else "OUCH!")
+        if self.mode == 2:
+            p.rect(8, 32, W - 16, 172, 1)
+            p.rectb(8, 32, W - 16, 172, 7)
+            center_text(36, DAYS[self.stage])
+            center_text(52, ("GAME CLEAR!" if self.stage == 4 else "ON TIME!") if self.elapsed <= self.limit else "LATE!")
+            center_text(71, "TIME %.2f" % self.elapsed)
+            center_text(89, "BEST %.2f" % self.best)
+            sprite("n0_0", 142, 112, True)
+            sprite("idle0" if self.elapsed <= self.limit else "bow2", 88, 108)
+            center_text(154, "WELL DONE!" if self.elapsed <= self.limit else "HURRY NEXT TIME!")
+            p.rect(24, 173, W - 48, 26, 5)
+            p.rectb(24, 173, W - 48, 26, 7)
+            center_text(179, ("NEXT DAY" if self.stage < 4 else "SATURDAY!") if self.elapsed <= self.limit else "PRESS TO RETRY")
+        else:
+            for i, label in enumerate(("BACK", "JUMP", "KICK", "SLIDE")):
+                p.rect(i * TOUCH_COL, H - 22, TOUCH_COL, 22, 1)
+                p.rectb(i * TOUCH_COL, H - 22, TOUCH_COL, 22, 7)
+                big_text(i * TOUCH_COL + (TOUCH_COL - len(label) * 12 + 2) // 2, H - 18, label)
+
+if __name__ == "__main__":
+    Game()

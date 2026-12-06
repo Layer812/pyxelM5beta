@@ -7,9 +7,9 @@ An original retro arcade-style Pyxel game for M5Stack Tab5 and desktop/web Pyxel
 
 ## Download / ダウンロード
 
-- [DENKO DASH! R13 TITLE — Tab5 ZIP](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_DASH/R13/DENKO_DASH_R13_TITLE.zip)
-- [Web edition HTML](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_DASH/R13/DENKO_DASH_R13_TITLE_WEB.html) (download and open locally; internet required for Pyxel Web)
-- [Source and assets](games/DENKO_DASH/R13/source/)
+- [DENKO DASH! R14 TITLE — Tab5 ZIP](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_DASH/R14/DENKO_DASH_R14_TITLE.zip)
+- [Web edition HTML](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_DASH/R14/DENKO_DASH_R14_TITLE_WEB.html) (download and open locally; internet required for Pyxel Web)
+- [Source and assets](games/DENKO_DASH/R14/source/)
 
 ### Tab5 / PyxelTab5OS
 
@@ -19,7 +19,7 @@ ZIPをSDカードにコピーして、対応するPyxelTab5OSランチャーか�
 
 ### Controls / 操作
 
-Touch controls from left to right: BACK / JUMP / KICK / SLIDE. BACK slows Denko while held. The title screen shows pedestrians on the left, enemies on the right, and the power cube in the center.
+Touch controls from left to right: BACK / JUMP / KICK / SLIDE. BACK slows Denko while held. The title screen shows pedestrians on the left, Denko in the center, and enemies on the right.
 
 
 | Action | Keyboard | Touch |
@@ -45,6 +45,6 @@ Avoid attacking pedestrians: Denko apologizes for 2 seconds. Power cubes give 4 
 
 ## Status / 確認状況
 
-An earlier revision was reported running on Tab5. R13 adds a title-screen character guide and four touch controls; its device execution, audio and peak RAM have not yet been verified. The included Friday time of 55.03 s is a host simulation result from R11, not a hardware benchmark. The GitHub ZIP contains the same R13 game data using standard ZIP stored entries.
+An earlier revision was reported running on Tab5. R14 simplifies the title-screen character guide and retains four touch controls; its device execution, audio and peak RAM have not yet been verified. The included Friday time of 55.03 s is a host simulation result from R11, not a hardware benchmark. The GitHub ZIP contains the same R14 game data using standard ZIP stored entries.
 
 © Layer812 — DENKO DASH! Original game assets and music. Pyxel is a separate project: https://github.com/kitao/pyxel.
