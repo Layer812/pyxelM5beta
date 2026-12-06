@@ -12,7 +12,19 @@ An original retro arcade-style Pyxel game for Pyxel.
 - [Pyxel公式作品集 / Pyxel User Examples](https://kitao.dev/pyxel/user-examples/)
 - [DENKO DASH! R24 — Tab5 ZIP](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_DASH/R24/DENKO_DASH_R24.zip)
 - [Web edition HTML](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_DASH/R24/DENKO_DASH_R24_WEB.html) (download and open locally; internet required for Pyxel Web)
-- [Source and assets](games/DENKO_DASH/R24/source/)
+- [Latest source / 最新ソース (R24)](games/DENKO_DASH/)
+  - [main.py](games/DENKO_DASH/main.py) · [audio.py](games/DENKO_DASH/audio.py) · [assets.py](games/DENKO_DASH/assets.py) · [Image assets](games/DENKO_DASH/assets/)
+
+### Desktop Pyxel / PC版
+
+The latest source is directly under [`games/DENKO_DASH`](games/DENKO_DASH/). Keep the three Python files and the `assets/` folder together.
+
+```sh
+python -m pip install pyxel
+python games/DENKO_DASH/main.py
+```
+
+PC版の最新版ソースは `games/DENKO_DASH/` 直下にあります。Python 3ファイルと `assets/` フォルダを一緒に保持してください。Tab5では下記の配布ZIPを使用してください。
 
 ### Tab5 / PyxelTab5OS
 
