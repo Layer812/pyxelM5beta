@@ -1,0 +1,47 @@
+# DENKO DASH! / デンコの爆走通学路
+
+**いそいで学校へ行こう！ / HURRY TO SCHOOL!**
+
+An original retro arcade-style Pyxel game for M5Stack Tab5 and desktop/web Pyxel.
+月曜日から金曜日まで、怪人や障害物をかわして学校へ急ぐタイムアタックゲームです。
+
+## Download / ダウンロード
+
+- [DENKO DASH! R12 ENGLISH — Tab5 ZIP](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_DASH/DENKO_DASH_R12_ENGLISH.zip)
+- [Web edition HTML](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_DASH/DENKO_DASH_R12_ENGLISH_WEB.html) (download and open locally; internet required for Pyxel Web)
+- [Source and assets](games/DENKO_DASH/source/)
+
+### Tab5 / PyxelTab5OS
+
+Copy the ZIP to the microSD card and select it in a compatible PyxelTab5OS game launcher. The archive contains `main.py` at its root. If using folder mode, extract the files together and select `main.py`. No firmware flash is required.
+
+ZIPをSDカードにコピーして、対応するPyxelTab5OSランチャーから選択してください。フォルダ起動の場合は全ファイルを同じフォルダに展開し、main.pyを選択します。ファームウェアの書き換えは不要です。
+
+### Controls / 操作
+
+| Action | Keyboard | Touch |
+|---|---|---|
+| Jump / ジャンプ | ↑ / Z / Space | Left |
+| Kick / キック | → / X | Center |
+| Slide / スライド | ↓ / C | Right |
+| Brake / ブレーキ | ← (hold) | — |
+
+### Five stages / 全5ステージ
+
+| Day | Deadline |
+|---|---:|
+| Monday | 80 s |
+| Tuesday | 75 s |
+| Wednesday | 70 s |
+| Thursday | 65 s |
+| Friday | 60 s |
+
+Avoid attacking pedestrians: Denko apologizes for 2 seconds. Power cubes give 4 seconds of invincibility and 1.5× speed, but holes remain dangerous. Clear Friday to unlock the Saturday ending and its original relaxing music.
+
+240×240 pixels, 16 colors, three image banks. The Saturday artwork is loaded into an existing bank only at the ending. No recorded audio files.
+
+## Status / 確認状況
+
+An earlier revision was reported running on Tab5. R12 is the latest English UI edition; its device execution, audio and peak RAM have not yet been verified. The included Friday time of 55.03 s is a host simulation result from R11, not a hardware benchmark. The GitHub ZIP contains the same R12 game data using standard ZIP stored entries.
+
+© Layer812 — DENKO DASH! Original game assets and music. Pyxel is a separate project: https://github.com/kitao/pyxel.
