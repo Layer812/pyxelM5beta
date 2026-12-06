@@ -10,9 +10,9 @@ An original retro arcade-style Pyxel game for  Pyxel.
 
 ## Download / ダウンロード
 - 公式(申請中)
-- [DENKO DASH! R14 TITLE — Tab5 ZIP](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_DASH/R14/DENKO_DASH_R14_TITLE.zip)
-- [Web edition HTML](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_DASH/R14/DENKO_DASH_R14_TITLE_WEB.html) (download and open locally; internet required for Pyxel Web)
-- [Source and assets](games/DENKO_DASH/R14/source/)
+- [DENKO DASH! R21 — Tab5 ZIP](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_DASH/R21/DENKO_DASH_R21.zip)
+- [Web edition HTML](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_DASH/R21/DENKO_DASH_R21_WEB.html) (download and open locally; internet required for Pyxel Web)
+- [Source and assets](games/DENKO_DASH/R21/source/)
 
 ### Tab5 / PyxelTab5OS
 
@@ -22,7 +22,7 @@ ZIPをSDカードにコピーして、対応するPyxelTab5OSランチャーか�
 
 ### Controls / 操作
 
-Touch controls from left to right: BACK / JUMP / KICK / SLIDE. BACK slows Denko while held. The title screen shows pedestrians on the left, Denko in the center, and enemies on the right.
+Touch controls from left to right: SLOW / JUMP / KICK / SLIDE. SLOW slows Denko while held. The title screen shows pedestrians on the left, Denko in the center, and enemies on the right.
 
 
 | Action | Keyboard | Touch |
@@ -30,7 +30,7 @@ Touch controls from left to right: BACK / JUMP / KICK / SLIDE. BACK slows Denko 
 | Jump / ジャンプ | ↑ / Z / Space | JUMP |
 | Kick / キック | → / X | KICK |
 | Slide / スライド | ↓ / C | SLIDE |
-| Brake / ブレーキ | ← (hold) | BACK (hold) |
+| Brake / ブレーキ | ← (hold) | SLOW (hold) |
 
 ### Five stages / 全5ステージ
 
@@ -42,12 +42,12 @@ Touch controls from left to right: BACK / JUMP / KICK / SLIDE. BACK slows Denko 
 | Thursday | 65 s |
 | Friday | 60 s |
 
-Avoid attacking pedestrians: Denko apologizes for 2 seconds. Power cubes give 4 seconds of invincibility and 1.5× speed, but holes remain dangerous. Clear Friday to unlock the Saturday ending and its original relaxing music.
+Avoid attacking pedestrians: Denko apologizes for 2 seconds. Power cubes occasionally appear above walls. They give 4 seconds of invincibility and 1.5× speed, but holes and overhead signs remain dangerous. Each weekday has a different route. Enemies move at different speeds, appear in irregular groups and throw balls at varying times. Attack warnings are displayed on Monday only. RETRY restarts the current day; the Saturday ending shows the total time out of 350 seconds. Clear Friday to unlock the Saturday ending and its original relaxing music.
 
 240×240 pixels, 16 colors, three image banks. The Saturday artwork is loaded into an existing bank only at the ending. No recorded audio files.
 
 ## Status / 確認状況
 
-An earlier revision was reported running on Tab5. R14 simplifies the title-screen character guide and retains four touch controls; its device execution, audio and peak RAM have not yet been verified. The included Friday time of 55.03 s is a host simulation result from R11, not a hardware benchmark. The GitHub ZIP contains the same R14 game data using standard ZIP stored entries.
+R21 is the completed release. Earlier revisions were reported running on Tab5. R21 has not yet been verified on actual Tab5 hardware or in a browser. Host simulated-input tests cleared 59 of 60 conditions; the remaining Friday run finished 0.033 seconds late. The GitHub ZIP uses stored entries reconstructed from the R21 web edition.
 
 © Layer812 — DENKO DASH! Original game assets and music. Pyxel is a separate project: https://github.com/kitao/pyxel.
