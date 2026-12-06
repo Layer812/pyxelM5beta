@@ -1,8 +1,8 @@
 # pyxelM5 beta
 
-pyxelM5 is an experimental Pyxel-compatible game runtime for M5Stack Tab5 (ESP32-P4). This repository hosts the runtime and sample applications. (Probably in beta forever.)
+pyxelM5 is an experimental Pyxel-compatible game runtime for M5Stack Tab5 (ESP32-P4). This repository hosts the runtime and sample applications. (Developing. Probably in beta forever.)
 
-M5Stack Tab5（ESP32-P4）向けのPyxel互換ゲーム実行環境を開発するプロジェクトです。このリポジトリでは、実行環境とサンプル作品を公開しています。（たぶん、いつまでもベータ版。）
+M5Stack Tab5（ESP32-P4）向けのPyxel互換ゲーム実行環境を開発するプロジェクトです。このリポジトリでは、実行環境とサンプル作品を公開しています。（開発中、たぶん、いつまでもベータ版。）
 
 ## Samples / サンプル
 
