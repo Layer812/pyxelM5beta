@@ -9,10 +9,8 @@ An original retro arcade-style scrolling action game made with Pyxel.
 月曜日から金曜日まで、怪人や障害物をかわして学校へ急ぐタイムアタックゲームです。
 
 ## Download / ダウンロード
-- [Pyxel公式作品集 / Pyxel User Examples](https://kitao.dev/pyxel/user-examples/)
-- [DENKO DASH! R24 — Tab5 ZIP](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_DASH/R24/DENKO_DASH_R24.zip)
-- [Web edition HTML](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_DASH/R24/DENKO_DASH_R24_WEB.html) (download and open locally; internet required for Pyxel Web)
-- Latest source / 最新ソース (R24): [main.py](main.py) · [audio.py](audio.py) · [assets.py](assets.py) · [Image assets](assets/)
+- [Pyxel公式作品集 / Pyxel User Examples - 申請中](https://kitao.dev/pyxel/user-examples/)
+- [DENKO DASH! ZIP for pyxelM5](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_DASH/R24/DENKO_DASH_R24.zip)
 
 ### Desktop Pyxel / PC版
 
@@ -23,13 +21,13 @@ python -m pip install pyxel
 python games/DENKO_DASH/main.py
 ```
 
-PC版の最新版ソースは `games/DENKO_DASH/` 直下にあります。Python 3ファイルと `assets/` フォルダを一緒に保持してください。Tab5では上記の配布ZIPを使用してください。
+PC版の最新版ソースは `games/DENKO_DASH/` 直下にあります。Python 3ファイルと `assets/` フォルダを一緒に保持してください。Tab5では上記の配布ZIPをMicroSDにコピーしてください。
 
 ### Tab5 / PyxelTab5OS
 
 Copy the ZIP to the microSD card and select it in a compatible PyxelTab5OS game launcher. The archive contains `main.py` at its root. If using folder mode, extract the files together and select `main.py`. No firmware flash is required.
 
-ZIPをSDカードにコピーして、対応するPyxelTab5OSランチャーから選択してください。フォルダ起動の場合は全ファイルを同じフォルダに展開し、main.pyを選択します。ファームウェアの書き換えは不要です。
+ZIPをMicroSDカードにコピーしたのち、対応するPyxelTab5OSランチャーから選択してください。
 
 ### Controls / 操作
 
