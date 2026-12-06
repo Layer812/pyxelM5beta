@@ -1,10 +1,10 @@
 # pyxelM5 beta
 
-An experimental Pyxel-compatible game environment for M5Stack Tab5 (ESP32-P4), with a collection of games and sample applications.
+An experimental Pyxel-compatible game environment for M5Stack Tab5 (ESP32-P4), with a software and sample applications.
 
-M5Stack Tab5（ESP32-P4）向けのPyxel互換ゲーム実行環境の開発プロジェクトです。このリポジトリでは、対応ゲームやサンプル作品を公開しています。
+M5Stack Tab5（ESP32-P4）向けのPyxel互換ゲーム実行環境の開発プロジェクトです。このリポジトリでは、実行環境およびサンプル作品を公開しています。(多分いつまでもベータ)
 
-## Games / 作品一覧
+## Samples / サンプル
 
 - [DENKO DASH! — いそいで学校へいこう！](games/DENKO_DASH/) — A retro scrolling action game / レトロ横スクロールアクションゲーム
 
