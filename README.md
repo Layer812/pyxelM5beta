@@ -5,14 +5,14 @@
   <img src="ddc.png" width="46%" alt="DENKO DASH! gameplay">
 </p>
 
-An original retro arcade-style Pyxel game for  Pyxel.
+An original retro arcade-style Pyxel game for Pyxel.
 月曜日から金曜日まで、怪人や障害物をかわして学校へ急ぐタイムアタックゲームです。
 
 ## Download / ダウンロード
-- 公式(申請中)
-- [DENKO DASH! R21 — Tab5 ZIP](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_DASH/R21/DENKO_DASH_R21.zip)
-- [Web edition HTML](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_DASH/R21/DENKO_DASH_R21_WEB.html) (download and open locally; internet required for Pyxel Web)
-- [Source and assets](games/DENKO_DASH/R21/source/)
+- [Pyxel公式作品集 / Pyxel User Examples](https://kitao.dev/pyxel/user-examples/)
+- [DENKO DASH! R24 — Tab5 ZIP](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_DASH/R24/DENKO_DASH_R24.zip)
+- [Web edition HTML](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_DASH/R24/DENKO_DASH_R24_WEB.html) (download and open locally; internet required for Pyxel Web)
+- [Source and assets](games/DENKO_DASH/R24/source/)
 
 ### Tab5 / PyxelTab5OS
 
@@ -42,12 +42,12 @@ Touch controls from left to right: SLOW / JUMP / KICK / SLIDE. SLOW slows Denko 
 | Thursday | 65 s |
 | Friday | 60 s |
 
-Avoid attacking pedestrians: Denko apologizes for 2 seconds. Power cubes occasionally appear above walls. They give 4 seconds of invincibility and 1.5× speed, but holes and overhead signs remain dangerous. Each weekday has a different route. Enemies move at different speeds, appear in irregular groups and throw balls at varying times. Attack warnings are displayed on Monday only. RETRY restarts the current day; the Saturday ending shows the total time out of 350 seconds. Clear Friday to unlock the Saturday ending and its original relaxing music.
+Avoid attacking pedestrians: Denko apologizes for 2 seconds. Power cubes occasionally appear above walls. They give 4 seconds of invincibility and 1.5× speed, but holes and overhead signs remain dangerous. Each weekday has a different route. Enemies move at different speeds, appear in irregular groups and throw balls at varying times. Attack warnings are displayed on Monday only. Sliding slows Denko down; Tuesday and Thursday allow extra room before the first monster. RETRY restarts the current day; the Saturday ending shows the total time out of 350 seconds. Clear Friday to unlock the Saturday ending and its original relaxing music.
 
 240×240 pixels, 16 colors, three image banks. The Saturday artwork is loaded into an existing bank only at the ending. No recorded audio files.
 
 ## Status / 確認状況
 
-R21 is the completed release. Earlier revisions were reported running on Tab5. R21 has not yet been verified on actual Tab5 hardware or in a browser. Host simulated-input tests cleared 59 of 60 conditions; the remaining Friday run finished 0.033 seconds late. The GitHub ZIP uses stored entries reconstructed from the R21 web edition.
+R24 is the completed release. Earlier revisions were reported running on Tab5. R24 has not been independently verified on actual Tab5 hardware. The GitHub ZIP uses stored entries; its seven game files match the original R24 ZIP CRCs.
 
 © Layer812 — DENKO DASH! Original game assets and music. Pyxel is a separate project: https://github.com/kitao/pyxel.
