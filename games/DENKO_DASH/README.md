@@ -46,9 +46,8 @@ Touch controls are arranged from left to right: SLOW / JUMP / KICK / SLIDE. Hold
 | Slide / スライド | ↓ / C | SLIDE |
 | Slow down / 減速 | ← (hold) | SLOW (hold) |
 
-The title screen shows pedestrians on the left, Denko in the center, and monsters on the right.
-
-タイトル画面には、左側に通行人、中央にデンコ、右側に怪人が表示されます。
+The title screen shows pedestrians on the left, and monster on the right.
+タイトル画面には、左側に通行人、右側に怪人が表示されます。
 
 ## Five stages / 全5ステージ
 
@@ -63,26 +62,19 @@ The title screen shows pedestrians on the left, Denko in the center, and monster
 - Avoid attacking pedestrians, or Denko will stop to apologize for two seconds.
 - Power cubes occasionally appear above walls, granting four seconds of invincibility and 1.5× running speed. Holes and overhead signs remain dangerous.
 - Each weekday features a different course. Monsters move at different speeds, appear at irregular intervals, and throw balls at varying times. Attack warnings appear on Monday only.
-- Sliding reduces running speed. Tuesday and Thursday provide extra time before the first monster appears.
-- RETRY restarts the current day. Clear Friday to unlock the Saturday ending and see your total time against the combined 350-second limit.
+- Sliding reduces running speed. 
+- RETRY restarts the current day. 
 
 - 通行人を攻撃すると、デンコが2秒間立ち止まって謝ります。
 - ときどき塀の上に現れるパワーキューブを取ると、4秒間無敵になり、走行速度が1.5倍になります。ただし、穴や頭上の看板には注意が必要です。
 - 曜日ごとにコースが異なり、怪人の移動速度や出現間隔、投球タイミングにも違いがあります。攻撃の予告表示は月曜日のみです。
-- スライディング中は減速します。火曜日と木曜日は最初の怪人が現れるまで少し余裕があります。
-- RETRYでその曜日を最初からやり直せます。金曜日をクリアすると土曜日のエンディングが始まり、全5日間の合計タイム（制限時間の合計は350秒）が表示されます。
+- スライディング中は減速します。
+- RETRYでその曜日を最初からやり直せます。
 
 ## Game specifications / ゲーム仕様
 
-240×240 pixels, 16 colors, three image banks, original pixel art and music. The Saturday artwork reuses an existing image bank. No recorded audio files are used.
-
-240×240ドット、16色、画像バンク3面。オリジナルのドット絵と音楽を使用しています。土曜日の画像は既存の画像バンクを再利用し、録音済みの音声ファイルは使用していません。
-
-## Status / 確認状況
-
-R24 is the completed release. Earlier versions have been reported running on Tab5; R24 has not been independently verified on actual Tab5 hardware. The distribution ZIP uses uncompressed entries, and all seven game files match the original R24 ZIP by CRC. The desktop source differs from the packaged version only in image-loading paths. Previous versions remain in Git history.
-
-完成版はR24です。旧版ではTab5での動作報告がありますが、R24のTab5実機動作は独立した検証を行っていません。配布ZIPは無圧縮形式で、ゲーム用の7ファイルは元のR24 ZIPとCRCが一致しています。PC用ソースと配布版の違いは画像の読み込みパスのみです。旧版はGitの履歴に残しています。
+240×240 pixels, 16 colors, three image banks, original pixel art and music. 
+240×240ドット、16色、画像バンク3面。オリジナルのドット絵と音楽を使用しています。
 
 ---
 
