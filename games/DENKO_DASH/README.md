@@ -1,8 +1,8 @@
 # DENKO DASH! — いそいで学校へいこう！
 
-Current source: **R24**. This directory is the current desktop Pyxel source tree. The numbered release directories and older download links remain unchanged.
+Current source: **R24**. This directory is the current desktop Pyxel source tree. Only the latest release is kept in the current tree; older versions remain in Git history.
 
-最新版のソース（R24）です。バージョン別の配布ファイルは従来の場所に残しています。
+最新版のソース（R24）です。現在のツリーには最新版のみを掲載し、旧版はGitの履歴に残しています。
 
 - [main.py](main.py) — game logic and entry point
 - [audio.py](audio.py) — music and sound effects
