@@ -1,5 +1,10 @@
 # DENKO DASH! / いそいで学校へいこう！
 
+<p align="center">
+  <img src="dds.png" width="46%" alt="DENKO DASH! title screen">
+  <img src="ddc.png" width="46%" alt="DENKO DASH! gameplay">
+</p>
+
 An original retro arcade-style Pyxel game for  Pyxel.
 月曜日から金曜日まで、怪人や障害物をかわして学校へ急ぐタイムアタックゲームです。
 
