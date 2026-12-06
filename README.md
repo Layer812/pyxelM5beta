@@ -1,12 +1,10 @@
 # DENKO DASH! / いそいで学校へいこう！
 
-**いそいで学校へいこう！ / HURRY TO SCHOOL!**
-
-An original retro arcade-style Pyxel game for M5Stack Tab5 and desktop/web Pyxel.
+An original retro arcade-style Pyxel game for  Pyxel.
 月曜日から金曜日まで、怪人や障害物をかわして学校へ急ぐタイムアタックゲームです。
 
 ## Download / ダウンロード
-
+- 公式(申請中)
 - [DENKO DASH! R14 TITLE — Tab5 ZIP](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_DASH/R14/DENKO_DASH_R14_TITLE.zip)
 - [Web edition HTML](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_DASH/R14/DENKO_DASH_R14_TITLE_WEB.html) (download and open locally; internet required for Pyxel Web)
 - [Source and assets](games/DENKO_DASH/R14/source/)
