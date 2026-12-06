@@ -5,6 +5,7 @@ pyxelM5 is an experimental Pyxel-compatible game runtime for M5Stack Tab5 (ESP32
 M5Stack Tab5（ESP32-P4）向けのPyxel互換ゲーム実行環境を開発するプロジェクトです。このリポジトリでは、実行環境とサンプル作品を公開しています。（開発中、たぶん、いつまでもベータ版。）
 
 ## Samples / サンプル
+実行環境の動作確認用に、確認したい機能を使ったサンプルをつくりました。本体より先に公開します。
 
 - [DENKO DASH! — いそいで学校へいこう！](games/DENKO_DASH/) — A retro scrolling action game / レトロ横スクロールアクションゲーム
 
