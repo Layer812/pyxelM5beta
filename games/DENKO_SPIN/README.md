@@ -53,19 +53,19 @@ Stomp and kick monsters, catch bombs and throw them to shatter glass doors. Coll
 
 怪人を踏みつけたりキックしたり、爆弾をキャッチして投げ返したりしながら進みます。ガラス扉は爆弾で破壊。浮遊するハートでライフを回復できます。80秒で出口の怪人が投球を開始しますが、瓦礫を爆弾で壊せば時間超過でも脱出できます。
 
-R15: An offscreen player survives only while the existing wire remains connected to an onscreen anchor. No offscreen attachment or transfer. An onscreen player can continue after an offscreen anchor disconnects (0.3-second grace).
+An offscreen player survives only while the existing wire remains connected to an onscreen anchor. No offscreen attachment or transfer. An onscreen player can continue after an offscreen anchor disconnects (0.3-second grace).
 
-R15：画面外でも既存のワイヤーが画面内のアンカーにつながっていれば復帰可能。画面外での新規接続・乗り換えは禁止。デンコが画面内ならアンカーが消えても0.3秒後に切断され、プレイは続きます。
+画面外でも既存のワイヤーが画面内のアンカーにつながっていれば復帰可能。画面外での新規接続・乗り換えは禁止。デンコが画面内ならアンカーが消えても0.3秒後に切断され、プレイは続きます。
 
 ## Specifications / 仕様
 
-240×240, 16 colors, three image banks. Music is an automatic three-channel approximation of Neon Spinback from the creator-supplied audio; the original MP3 is not distributed.
+240×240 pixels, 16 colors. Featuring a three-channel Pyxel arrangement of Neon Spinback.
 
-## Status / 確認状況
+240×240ドット、16色。BGMは「Neon Spinback」のPyxel音源アレンジです。
 
-R15 passed 35 targeted host mock tests. Complete playthrough, actual browser and R15 Tab5 hardware verification are pending. R10 ran on Tab5 but was too slow for normal gameplay. The source tree differs from the packaged game only in image-loading paths; the ZIP is stored rather than compressed and its nine game files match the local R15 ZIP by CRC.
+Tab5 performance depends on the Pyxel-compatible runtime. This release has not yet been verified on Tab5 hardware.
 
-R15は35条件の模擬テストに合格。全コース通しプレイ・ブラウザ・R15実機確認は未実施です。R10のTab5実機では速度不足が確認されています。PC用ソースと配布版の違いは画像読み込みパスのみです。配布ZIPは無圧縮方式で再梱包し、ゲーム用9ファイルのCRCは元のR15と一致しています。
+Tab5での動作速度は実行環境に依存します。本配布版のTab5実機動作は未確認です。
 
 © Layer812 — DENKO SPIN!
 
