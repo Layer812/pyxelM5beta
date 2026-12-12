@@ -279,15 +279,15 @@ class Game:
         tap=p.btnp(p.MOUSE_BUTTON_LEFT) and p.mouse_y>=216
         col=clamp(p.mouse_x//60,0,3)
         kick=p.btnp(p.KEY_A) or (not self.vertical and p.btnp(p.KEY_LEFT)) or (tap and col==0)
-        jump=p.btnp(p.KEY_Z) or p.btnp(p.KEY_SPACE) or (tap and col==1)
-        wire=p.btnp(p.KEY_X) or (tap and col==2)
+        jump=p.btnp(p.KEY_Z) or p.btnp(p.KEY_SPACE) or (not self.vertical and p.btnp(p.KEY_DOWN)) or (tap and col==1)
+        wire=p.btnp(p.KEY_X) or (not self.vertical and p.btnp(p.KEY_RIGHT)) or (tap and col==2)
         # C and the fourth touch button have exactly the same meaning.
-        # Z/SPACE (JUMP) is the only release action. UP is a reel alias.
+        # DOWN is JUMP in horizontal areas; UP is a reel alias.
         reel_tap=p.btnp(p.KEY_C) or p.btnp(p.KEY_UP) or (tap and col==3)
         if reel_tap and self.hook is not None:self.reel_pulse=REEL_TAP
         reel=p.btn(p.KEY_C) or p.btn(p.KEY_UP) or (touch and col==3) or self.reel_pulse>0.
         self.reel_pulse=max(0.,self.reel_pulse-DT)
-        extend=p.btn(p.KEY_DOWN)
+        extend=p.btn(p.KEY_S) or (self.vertical and p.btn(p.KEY_DOWN))
         return kick,jump,wire,reel,extend
     def physics(self,reel,extend):
         self.reeling=bool(reel and self.hook is not None)
@@ -311,12 +311,12 @@ class Game:
                 radial=self.vx*nx+self.vy*ny
                 force=max(0.,stretch*90+radial*8) if stretch>0 else 0.
                 force=min(1800.,force)
-                drive=130 if p.btn(p.KEY_RIGHT) else 72
+                drive=130 if p.btn(p.KEY_D) else 72
                 if self.vertical:drive=100. if p.btn(p.KEY_RIGHT) else (-100. if p.btn(p.KEY_LEFT) else 0.)
                 self.vx+=(drive-force*nx)*h
                 self.vy+=(GRAVITY-force*ny)*h
             else:
-                goal=100. if p.btn(p.KEY_RIGHT) else RUN
+                goal=100. if p.btn(p.KEY_D) else RUN
                 if self.vertical:goal=85. if p.btn(p.KEY_RIGHT) else (-85. if p.btn(p.KEY_LEFT) else 0.)
                 if self.door_closed and self.x>=self.door_pos()[0]-DOOR_STOP-.01:goal=0.
                 elif self.ground:goal+=self.belt(self.ground_id)
@@ -525,12 +525,12 @@ class Game:
         self.audio.advance()
         if self.mode=='ending':
             self.ending_frame+=1
-            if not (p.btn(p.KEY_Z) or p.btn(p.KEY_SPACE) or p.btn(p.MOUSE_BUTTON_LEFT)):self.ending_armed=True
-            if self.ending_armed and self.ending_frame>=180 and (p.btnp(p.KEY_Z) or p.btnp(p.KEY_SPACE) or p.btnp(p.MOUSE_BUTTON_LEFT)):
+            if not (p.btn(p.KEY_Z) or p.btn(p.KEY_SPACE) or p.btn(p.KEY_DOWN) or p.btn(p.MOUSE_BUTTON_LEFT)):self.ending_armed=True
+            if self.ending_armed and self.ending_frame>=180 and (p.btnp(p.KEY_Z) or p.btnp(p.KEY_SPACE) or p.btnp(p.KEY_DOWN) or p.btnp(p.MOUSE_BUTTON_LEFT)):
                 self.title()
             return
         if self.mode!='play':
-            if p.btnp(p.KEY_Z) or p.btnp(p.KEY_SPACE) or p.btnp(p.MOUSE_BUTTON_LEFT):
+            if p.btnp(p.KEY_Z) or p.btnp(p.KEY_SPACE) or p.btnp(p.KEY_DOWN) or p.btnp(p.MOUSE_BUTTON_LEFT):
                 if self.mode=='clear' and self.stage==4:self.ending()
                 else:self.start(self.stage+1 if self.mode=='clear' else (0 if self.mode=='title' else self.stage))
             return
@@ -773,7 +773,13 @@ class Game:
         p.line(x,y-5,x+3,y-9,9)
         if not held:p.pset(x+3,y-9,10 if self.frame%4<2 else 8)
     def draw(self):
-        if self.mode=='title':p.blt(0,0,2,0,0,240,240);return
+        if self.mode=='title':
+            p.blt(0,0,2,0,0,240,240)
+            # Cursor aliases for horizontal stages, alongside the original keys.
+            p.line(158,100,158,108,7);p.line(154,104,158,108,7);p.line(158,108,162,104,7)
+            p.line(154,133,162,133,7);p.line(158,129,162,133,7);p.line(162,133,158,137,7)
+            p.line(158,157,158,165,7);p.line(154,161,158,157,7);p.line(158,157,162,161,7)
+            return
         if self.mode=='ending':
             if self.ending_frame<150:
                 self.draw_rooftop();return
@@ -841,7 +847,7 @@ class Game:
             p.line(xx+dx,yy+dy,xx-dy//2,yy+dx//2,6)
         p.clip()
         p.rect(0,0,240,24,1);label(3,4,'A%d %02d'%(self.stage+1,max(0,int(LIMITS[self.stage]-self.t+.99))));label(96,4,'%d%%'%clamp(int((170-self.y)*100/(170-V_GOAL)) if self.vertical else int(self.x*100/FINISH),0,100))
-        label(154,4,'R15')
+        label(154,4,'R16')
         if self.exit_blocked and not self.rubble:label(3,25,'BEAT GUARD')
         for i in range(3):heart_icon(194+i*15,6,i<self.hp)
         for i,s in enumerate(('KICK','JUMP','WIRE','REEL')):

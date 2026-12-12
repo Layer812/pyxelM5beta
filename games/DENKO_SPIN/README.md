@@ -9,8 +9,8 @@ Saturday's adventure, following DENKO DASH! Swing through an abandoned factory w
 ## Download / ダウンロード
 
 - [Pyxel User Examples / Pyxel公式作品集](https://kitao.dev/pyxel/user-examples/)
-- [DENKO SPIN! ZIP for pyxelM5](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_SPIN/R15/DENKO_SPIN_R15.zip)
-- [Standalone Web edition / WEB版](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_SPIN/R15/DENKO_SPIN_R15_WEB.html) — download and open locally; internet connection required / ダウンロードしてブラウザで開いてください（インターネット接続が必要です）。
+- [DENKO SPIN! ZIP for pyxelM5](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_SPIN/R16/DENKO_SPIN_R16.zip)
+- [Standalone Web edition / WEB版](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_SPIN/R16/DENKO_SPIN_R16_WEB.html) — download and open locally; internet connection required / ダウンロードしてブラウザで開いてください（インターネット接続が必要です）。
 
 ## How to play / 起動方法
 
@@ -32,12 +32,18 @@ Tab5版：配布ZIPをmicroSDにコピーして対応ランチャーから選択
 | Action / 操作 | Keyboard / キー | Touch / タッチ |
 |---|---|---|
 | Kick / キック・爆弾投球 | A (← in horizontal stages) | KICK |
-| Jump / ジャンプ・ワイヤー解除 | Z / Space | JUMP |
-| Attach / 吸着・乗り換え | X | WIRE / anchor tap |
+| Jump / ジャンプ・ワイヤー解除 | Z / Space / ↓ (Areas 1–4) | JUMP |
+| Attach / 吸着・乗り換え | X / → (Areas 1–4) | WIRE / anchor tap |
 | Reel / 巻き取り | C / ↑ | REEL |
-| Extend / 伸長 | ↓ | — |
+| Extend / 伸長 | S / ↓ (Area 5) | — |
+| Accelerate / 加速 (Areas 1–4) | D | — |
 | Steer / 左右移動 (Area 5) | ← / → | — |
 | Retry / リトライ | R | RETRY after failure |
+| Start / Continue / 開始・次へ | ↓ / Z / Space | Tap / タップ |
+
+Areas 1–4 can be played with the four arrow keys alone. Area 5 uses ← / → for steering and the original action keys.
+
+1〜4面はカーソルキー4つだけで遊べます。5面は← →で左右移動し、従来のアクションキーを使います。
 
 ## Five areas / 全5面
 
