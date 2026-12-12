@@ -8,24 +8,10 @@ Saturday's adventure, following [DENKO DASH!](../DENKO_DASH/). Swing through an 
 
 ## Download / ダウンロード
 
-- [Standalone Web edition / WEB版](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_SPIN/R38/DENKO_SPIN_R38_WEB.html) — download and open locally with an internet connection / ダウンロードしてブラウザで開いてください（インターネット接続が必要です）。
+- [Standalone Web edition / WEB版](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_SPIN/R38/DENKO_SPIN_R38_WEB.html) — download and open locally with an internet connection / 右クリックでダウンロードしてブラウザで開いてください（インターネット接続が必要です）。
 - [DENKO SPIN! ZIP / Tab5・PC用ZIP](https://github.com/Layer812/pyxelM5beta/raw/refs/heads/main/games/DENKO_SPIN/R38/DENKO_SPIN_R38.zip)
 
 ## How to play / 起動方法
-
-Desktop Pyxel: run from the repository root with all source files and assets present.
-
-PC版：ソースとassetsフォルダを揃え、リポジトリのルートから実行します。
-
-```sh
-python -m pip install pyxel
-python games/DENKO_SPIN/main.py
-```
-
-Alternatively, extract the ZIP and run `python main.py` from the extracted directory.
-
-ZIPを展開したフォルダで `python main.py` を実行することもできます。
-
 Tab5: copy the ZIP to microSD and select it in a compatible PyxelTab5OS launcher. No extraction required.
 
 Tab5版：ZIPを展開せずmicroSDにコピーし、対応するPyxelTab5OSランチャーから選択してください。
