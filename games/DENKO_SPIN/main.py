@@ -278,16 +278,16 @@ class Game:
         touch=p.btn(p.MOUSE_BUTTON_LEFT) and p.mouse_y>=216
         tap=p.btnp(p.MOUSE_BUTTON_LEFT) and p.mouse_y>=216
         col=clamp(p.mouse_x//60,0,3)
-        kick=p.btnp(p.KEY_A) or (not self.vertical and p.btnp(p.KEY_LEFT)) or (tap and col==0)
-        jump=p.btnp(p.KEY_Z) or p.btnp(p.KEY_SPACE) or (not self.vertical and p.btnp(p.KEY_DOWN)) or (tap and col==1)
-        wire=p.btnp(p.KEY_X) or (not self.vertical and p.btnp(p.KEY_RIGHT)) or (tap and col==2)
+        kick=p.btnp(p.KEY_A) or (not self.vertical and p.btnp(p.KEY_RIGHT)) or (tap and col==0)
+        jump=p.btnp(p.KEY_Z) or p.btnp(p.KEY_SPACE) or (not self.vertical and p.btnp(p.KEY_UP)) or (tap and col==1)
+        wire=p.btnp(p.KEY_X) or (not self.vertical and p.btnp(p.KEY_LEFT)) or (self.vertical and p.btnp(p.KEY_UP)) or (tap and col==2)
         # C and the fourth touch button have exactly the same meaning.
-        # DOWN is JUMP in horizontal areas; UP is a reel alias.
-        reel_tap=p.btnp(p.KEY_C) or p.btnp(p.KEY_UP) or (tap and col==3)
+        # UP is JUMP in horizontal areas and WIRE in area 5; DOWN reels.
+        reel_tap=p.btnp(p.KEY_C) or p.btnp(p.KEY_DOWN) or (tap and col==3)
         if reel_tap and self.hook is not None:self.reel_pulse=REEL_TAP
-        reel=p.btn(p.KEY_C) or p.btn(p.KEY_UP) or (touch and col==3) or self.reel_pulse>0.
+        reel=p.btn(p.KEY_C) or p.btn(p.KEY_DOWN) or (touch and col==3) or self.reel_pulse>0.
         self.reel_pulse=max(0.,self.reel_pulse-DT)
-        extend=p.btn(p.KEY_S) or (self.vertical and p.btn(p.KEY_DOWN))
+        extend=p.btn(p.KEY_S)
         return kick,jump,wire,reel,extend
     def physics(self,reel,extend):
         self.reeling=bool(reel and self.hook is not None)
@@ -525,12 +525,12 @@ class Game:
         self.audio.advance()
         if self.mode=='ending':
             self.ending_frame+=1
-            if not (p.btn(p.KEY_Z) or p.btn(p.KEY_SPACE) or p.btn(p.KEY_DOWN) or p.btn(p.MOUSE_BUTTON_LEFT)):self.ending_armed=True
-            if self.ending_armed and self.ending_frame>=180 and (p.btnp(p.KEY_Z) or p.btnp(p.KEY_SPACE) or p.btnp(p.KEY_DOWN) or p.btnp(p.MOUSE_BUTTON_LEFT)):
+            if not (p.btn(p.KEY_Z) or p.btn(p.KEY_SPACE) or p.btn(p.KEY_UP) or p.btn(p.MOUSE_BUTTON_LEFT)):self.ending_armed=True
+            if self.ending_armed and self.ending_frame>=180 and (p.btnp(p.KEY_Z) or p.btnp(p.KEY_SPACE) or p.btnp(p.KEY_UP) or p.btnp(p.MOUSE_BUTTON_LEFT)):
                 self.title()
             return
         if self.mode!='play':
-            if p.btnp(p.KEY_Z) or p.btnp(p.KEY_SPACE) or p.btnp(p.KEY_DOWN) or p.btnp(p.MOUSE_BUTTON_LEFT):
+            if p.btnp(p.KEY_Z) or p.btnp(p.KEY_SPACE) or p.btnp(p.KEY_UP) or p.btnp(p.MOUSE_BUTTON_LEFT):
                 if self.mode=='clear' and self.stage==4:self.ending()
                 else:self.start(self.stage+1 if self.mode=='clear' else (0 if self.mode=='title' else self.stage))
             return
@@ -775,10 +775,13 @@ class Game:
     def draw(self):
         if self.mode=='title':
             p.blt(0,0,2,0,0,240,240)
-            # Cursor aliases for horizontal stages, alongside the original keys.
-            p.line(158,100,158,108,7);p.line(154,104,158,108,7);p.line(158,108,162,104,7)
-            p.line(154,133,162,133,7);p.line(158,129,162,133,7);p.line(162,133,158,137,7)
-            p.line(158,157,158,165,7);p.line(154,161,158,157,7);p.line(158,157,162,161,7)
+            # Replace the baked key labels without changing the title artwork.
+            for y,k in ((79,'A'),(105,'Z'),(133,'X'),(161,'C')):
+                p.rect(134,y-8,29,17,5);p.text(137,y-3,k,7)
+            p.line(151,79,160,79,7);p.line(156,75,160,79,7);p.line(160,79,156,83,7)
+            p.line(156,100,156,109,7);p.line(152,104,156,100,7);p.line(156,100,160,104,7)
+            p.line(151,133,160,133,7);p.line(155,129,151,133,7);p.line(151,133,155,137,7)
+            p.line(156,156,156,165,7);p.line(152,161,156,165,7);p.line(156,165,160,161,7)
             return
         if self.mode=='ending':
             if self.ending_frame<150:
@@ -847,7 +850,7 @@ class Game:
             p.line(xx+dx,yy+dy,xx-dy//2,yy+dx//2,6)
         p.clip()
         p.rect(0,0,240,24,1);label(3,4,'A%d %02d'%(self.stage+1,max(0,int(LIMITS[self.stage]-self.t+.99))));label(96,4,'%d%%'%clamp(int((170-self.y)*100/(170-V_GOAL)) if self.vertical else int(self.x*100/FINISH),0,100))
-        label(154,4,'R16')
+        label(154,4,'R17')
         if self.exit_blocked and not self.rubble:label(3,25,'BEAT GUARD')
         for i in range(3):heart_icon(194+i*15,6,i<self.hp)
         for i,s in enumerate(('KICK','JUMP','WIRE','REEL')):
