@@ -43,15 +43,13 @@ Toggle **HARD** on the title screen (or press H) for 1.3× gameplay speed.
 
 Five stages in total. Discover the factory's secrets as you play!
 
-全5面。工場の仕掛けは遊んでからのお楽しみ！
+全5面。
 
 ## Music / 音楽
 
 **Neon Spinback** — Pyxel arrangement.
 
-Each stage features a single musical voice. The music develops as the adventure unfolds.
-
-各面では単音のBGMが流れ、冒険が進むにつれて音楽も展開していきます。
+Each stage features a single musical voice. 
 
 ## Specifications / 仕様
 
