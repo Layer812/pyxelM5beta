@@ -45,23 +45,11 @@ Areas 1–4: ↑ jump, → kick, ← wire, ↓ reel. Area 5: ↑ wire, ↓ reel,
 
 1〜4面：↑ジャンプ、→キック、←ワイヤー、↓巻き取り。5面：↑ワイヤー、↓巻き取り、← →左右移動。5面でもZ/Space（ジャンプ・解除）とA（キック）は使用できます。
 
-## Five areas / 全5面
+## Stages / ステージ
 
-| Area | Features / 特徴 |
-|---|---|
-| 1 FACTORY | Wire action and glass doors / 基本の工場・ガラス扉 |
-| 2 CONVEYOR | Alternating floor belts / 左右の床コンベア |
-| 3 REVERSE BELT | Moving ceiling anchors / 移動する天井アンカー |
-| 4 ROTATION | Orbiting platforms and anchors / 回転機構 |
-| 5 ESCAPE UP | Vertical scrolling / 縦スクロール |
+Five stages in total. Discover the factory's secrets as you play!
 
-Stomp and kick monsters, catch bombs and throw them to shatter glass doors. Collect floating recovery hearts. The guard starts throwing a bomb at 80 game seconds; destroying rubble allows a late escape.
-
-怪人を踏みつけたりキックしたり、爆弾をキャッチして投げ返したりしながら進みます。ガラス扉は爆弾で破壊。浮遊するハートでライフを回復できます。80秒で出口の怪人が投球を開始しますが、瓦礫を爆弾で壊せば時間超過でも脱出できます。
-
-An offscreen player survives only while the existing wire remains connected to an onscreen anchor. No offscreen attachment or transfer. An onscreen player can continue after an offscreen anchor disconnects (0.3-second grace).
-
-画面外でも既存のワイヤーが画面内のアンカーにつながっていれば復帰可能。画面外での新規接続・乗り換えは禁止。デンコが画面内ならアンカーが消えても0.3秒後に切断され、プレイは続きます。
+全5面。工場の仕掛けは遊んでからのお楽しみ！
 
 ## Specifications / 仕様
 
