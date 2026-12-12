@@ -1,5 +1,7 @@
 import pyxel as p
-from score import BLOCKS, BOUNDS
+from score import BLOCKS, BOUNDS, STAGE_ORDERS
+# Three score voices, five distinct solo excerpts.
+STAGE_PARTS=(0,1,2,1,0)
 FX={
 26:('g2 c3 e3','p','5','s',5), # jump
 27:('c4 g4 c4','p','5','f',4), # attachment
@@ -24,6 +26,7 @@ class Audio:
     def __init__(self):
         self.enabled=True;self.state=-1;self.reel_clock=0;self.block=-1;self.frames=0;self.buffer=0;self.done=False
         self.slots={k:40+i for i,k in enumerate(FX)}
+        self.order=();self.pos=0;self.seen_play=False;self.blackout_paused=False
         try:
             for k,args in FX.items():self.sound(self.slots[k],*args)
         except Exception as exc:
@@ -36,37 +39,100 @@ class Audio:
             try:
                 for ch in range(4):p.stop(ch)
             except Exception as exc:print('AUDIO STOP ERROR:',exc)
-        self.state=-1;self.reel_clock=0;self.block=-1;self.done=False
-    def prepare(self,idx,buf):
-        for ch in range(3):self.sound(buf*3+ch,BLOCKS[idx][ch],('p','s','t')[ch],('5','2','5')[ch],'n',15)
-    def following(self):
-        n=self.block+1
-        return n if n<self.last else (self.first if self.loop else -1)
+        self.state=-1;self.reel_clock=0;self.block=-1;self.done=False;self.blackout_paused=False
+    def prepare(self,idx,buf,prev_idx=None):
+        # Solo excerpts use playback channel 0, keeping the audio clock stable.
+        parts=(0,1,2) if self.state==5 else (STAGE_PARTS[self.state],)
+        for ch,part in enumerate(parts):
+            notes=BLOCKS[idx][part]
+            if part==0:
+                # One consistent, rounded lead timbre. Soft high-register attacks.
+                prev=BLOCKS[prev_idx][0].split()[-1] if prev_idx is not None else 'r'
+                vols=''
+                for note in notes.split():
+                    if note=='r':v=0
+                    else:
+                        high=int(note[-1])>=4
+                        attack=prev!=note
+                        v=(2 if attack else 3) if high else (4 if attack else 5)
+                        if prev=='r':v=min(v,3)
+                    vols+=str(v);prev=note
+                self.sound(buf*3+ch,notes,'t',vols,'n',15)
+            elif self.state==5:self.sound(buf*3+ch,notes,('p','s','t')[part],('5','2','5')[part],'n',15)
+            else:
+                # Make the inner voice audible alone; do not alter the score.
+                self.sound(buf*3+ch,notes,'t','4' if part==1 else '5','n',15)
+    def following_pos(self):
+        n=self.pos+1
+        return n if n<len(self.order) else (0 if self.loop else -1)
     def launch(self):
-        for ch in range(3):p.play(ch,self.buffer*3+ch,loop=False)
-        self.frames=0
-        n=self.following()
-        if n>=0:self.prepare(n,1-self.buffer)
-    def begin(self,first,last,loop,state):
+        for ch in range(3 if self.state==5 else 1):p.play(ch,self.buffer*3+ch,loop=False)
+        self.frames=0;self.seen_play=False
+        n=self.following_pos()
+        if n>=0:self.prepare(self.order[n],1-self.buffer,self.block)
+    def begin(self,order,loop,state):
         self.silence();self.state=state
         if not self.enabled:return
-        self.first=first;self.last=last;self.loop=loop;self.block=first;self.buffer=0
-        try:self.prepare(first,0);self.launch()
+        self.order=order;self.pos=0;self.loop=loop;self.block=order[0];self.buffer=0
+        try:self.prepare(self.block,0);self.launch()
         except Exception as exc:print('AUDIO MUSIC ERROR:',exc);self.enabled=False
     def music(self,stage=0):
-        if self.state!=stage:self.begin(BOUNDS[stage],BOUNDS[stage+1],True,stage)
-    def ending(self):self.begin(0,len(BLOCKS),False,5)
-    def advance(self):
-        if not self.enabled or self.block<0 or self.done:return
-        self.frames+=1
-        # Sound length is 32*15/120 = 4 seconds = 120 update ticks.
-        # Query playback state when available to avoid cutting off the end of a block.
-        if self.frames<120:return
+        if self.state!=stage:self.begin(STAGE_ORDERS[stage],True,stage)
+    def ending(self):self.begin(tuple(range(len(BLOCKS))),False,5)
+    def blackout_motor(self):
+        if self.state!=3 or not self.enabled:return
         try:
-            if self.frames<135 and p.play_pos(0) is not None:return
-            n=self.following()
+            # Low triangular hum, descending in pitch and volume as the motor stops.
+            # Dedicated channel 1 and slot 7 leave BGM and SFX independent.
+            notes='c2 c2 c2 c2 b1 b1 a1 a1 g1 g1 f1 f1 e1 e1 d1 d1 c1 c1 b0 b0 a0 g0 f0 r'
+            self.sound(7,notes,'t','555555444444333322221110','n',12)
+            p.play(1,7,loop=False)
+        except Exception as exc:print('AUDIO MOTOR ERROR:',exc)
+    def blackout_fade(self):
+        if self.state!=3 or not self.enabled or self.block<0 or self.blackout_paused:return
+        self.blackout_paused=True
+        try:
+            # Render the next eight notes of the current solo as a 1s decrescendo.
+            # Dedicated slot 6 does not collide with double-buffered score slots.
+            pos=p.play_pos(0)
+            start=min(31,max(0,int(pos[1]))) if pos is not None else min(31,self.frames//4)
+            part=STAGE_PARTS[self.state];notes=BLOCKS[self.block][part].split()[start:]
+            n=self.following_pos()
+            if n>=0:notes+=BLOCKS[self.order[n]][part].split()
+            notes=(notes+['r']*8)[:8]
+            self.sound(6,' '.join(notes),'t','44332210','n',15)
+            p.play(0,6,loop=False)
+        except Exception as exc:
+            print('AUDIO BLACKOUT FADE ERROR:',exc);p.stop(0)
+    def blackout_resume(self):
+        if self.enabled and self.state==3:p.stop(1)
+        if not self.blackout_paused:return
+        self.blackout_paused=False
+        if not self.enabled or self.state!=3:return
+        try:
+            p.stop(0)
+            n=self.following_pos()
+            if n>=0:
+                self.pos=n;self.block=self.order[n];self.buffer=1-self.buffer
+                self.prepare(self.block,self.buffer);self.launch()
+        except Exception as exc:print('AUDIO BLACKOUT RESUME ERROR:',exc);self.enabled=False
+    def advance(self):
+        if not self.enabled or self.block<0 or self.done or self.blackout_paused:return
+        self.frames+=1
+        # Follow the actual sound clock when the runtime reports playback.
+        # Frame-count fallback for runtimes without a usable play_pos implementation.
+        try:
+            playing=p.play_pos(0) is not None
+        except Exception:
+            playing=False
+        if playing:self.seen_play=True;return
+        if not self.seen_play and self.frames<120:return
+        # Guard against an asynchronous start reporting idle during the first updates.
+        if self.frames<2:return
+        try:
+            n=self.following_pos()
             if n<0:self.done=True;self.block=-1;return
-            self.block=n;self.buffer=1-self.buffer;self.launch()
+            self.pos=n;self.block=self.order[n];self.buffer=1-self.buffer;self.launch()
         except Exception as exc:print('AUDIO ADVANCE ERROR:',exc);self.enabled=False
     def effect(self,i):
         if self.enabled and i in self.slots:

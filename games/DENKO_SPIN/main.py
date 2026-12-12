@@ -17,14 +17,13 @@ REEL_SPEED=105.0
 REEL_MIN=30.0
 REEL_TAP=.30
 WIRE_LOST_FRAMES=9 # 0.3 seconds at 30 FPS
-HEART_MIN_WIRE=96.
 BELT_SPEED=42.
 BELT_SPAN=210.
 BELT_RADIUS=10.
 BELT_ARC=math.pi*BELT_RADIUS
 BELT_LOOP=2*(BELT_SPAN+BELT_ARC)
-# Alternating directions; only the lower straight run is attachable.
-CEILING_BELTS=((65,55,1),(300,55,-1),(535,55,1),(770,55,-1),(1005,55,1),(1240,55,-1),(1475,55,1))
+# First two run forward, then alternating directions; only the lower straight run is attachable.
+CEILING_BELTS=((65,55,1),(300,55,1),(535,55,1),(770,55,-1),(1005,55,1),(1240,55,-1),(1475,55,1))
 BELT_NODES=4
 
 def ceiling_node(i,t):
@@ -50,6 +49,15 @@ ENEMY_HOP_HEIGHT=(20.,0.,36.,0.)
 ENEMY_HOP_PERIOD=(2.4,1.,3.1,1.)
 ENEMY_HOP_DURATION=(.64,0.,.88,0.)
 FINISH=1490
+BLACKOUT_FINISH=2700
+BLACKOUT_FLICKER=18
+BLACKOUT_FADE=36
+BLACKOUT_FIRST_DURATION=90
+BLACKOUT_FIRST_START=3*FPS
+BLACKOUT_GAP_MIN=3*FPS
+BLACKOUT_GAP_MAX=5*FPS
+BLACKOUT_MIN_DURATION=3*FPS
+BLACKOUT_MAX_DURATION=7*FPS
 # The guard starts throwing at exactly 80 active game seconds.
 LIMITS=(80.,)*5
 GUARD_WINDUP=.4
@@ -62,7 +70,7 @@ DOOR_AIM_RANGE=96.
 DOOR_AIM_SPEED=200.
 RESPAWN_TICKS=4*FPS
 
-STAGE_NAMES=("FACTORY", "CONVEYOR", "REVERSE BELT", "ROTATION", "ESCAPE UP")
+STAGE_NAMES=("FACTORY", "CONVEYOR", "REVERSE BELT", "BLACKOUT", "ESCAPE UP")
 # x, top, width. Full gaps lead down into the factory machinery.
 PLATFORMS=((0,190,165),(236,176,155),(482,190,133),(708,151,151),
            (954,184,155),(1204,155,145),(1446,184,145),(1674,170,250))
@@ -74,15 +82,32 @@ ANCHORS=((115,62),(207,47),(320,65),(436,48),(553,62),(660,44),
 MONSTERS=((328,176,0,0),(565,190,1,1),(805,151,2,0),(1045,184,3,1),
           (1296,155,0,1),(1540,184,2,1),(1762,170,1,0))
 DRONES=((378,98),(880,100),(1370,89))
+# Extend Area 4 only. Keep every original platform and anchor index unchanged.
+BLACKOUT_PLATFORMS=PLATFORMS+((1998,184,155),(2228,155,155),(2450,184,145),(2655,170,210))
+BLACKOUT_ANCHORS=ANCHORS+((1870,48),(1980,58),(2090,46),(2200,55),(2310,45),(2420,58),(2530,48),(2640,55),(2750,48))
+BLACKOUT_MONSTERS=MONSTERS[::2]+((2075,184,0,0),(2510,184,2,0))
+BLACKOUT_DRONES=DRONES[1:]+((2300,100),)
 # Area 5: climb the shaft against the rising camera. World Y decreases upwards.
-V_GOAL=-640
+V_TOP_FLOOR=-1605
+# (platform index, lower dock, upper dock, travel speed, cycle offset)
+V_LIFTS=((6,-455.,-715.,48.,0.),(11,-1095.,-1285.,52.,1.3))
+V_LIFT_IDS=(6,11)
+# Full sprite envelope, including the rotating pose.
+PLAYER_FALL_MARGIN=24.
+V_GOAL=V_TOP_FLOOR-20
+V_STAIR_LEFT=108.
+V_STAIR_RIGHT=150.
 V_SCROLL=30.
 V_PLATFORMS=((0,190,130),(134,65,100),(6,-65,100),(134,-195,100),
-             (6,-325,100),(134,-455,100),(6,-585,100),(75,-715,150))
-V_ANCHORS=((86,70),(155,-5),(85,-80),(155,-155),(85,-230),
-           (155,-305),(85,-380),(155,-455),(85,-530),(155,-605),(120,-690),(120,-770))
-V_MONSTERS=((212,65,0,0),(24,-325,1,1),(212,-455,2,0))
-V_DRONES=((218,-90),(22,-260),(218,-540))
+             (6,-325,100),(6,-455,94),(100,-455,90),
+             (190,-715,50),(6,-835,94),(140,-965,94),(6,-1095,94),
+             (100,-1095,90),(190,-1285,50),(6,-1355,94),(140,-1480,94),(75,V_TOP_FLOOR,150))
+V_ANCHORS=((86,70),(155,31),(85,-80),(160,-155),(75,-230),
+           (175,-305),(65,-395),(145,-500),(145,-785),
+           (65,-885),(175,-925),(65,-1030),(175,-1135),(94,-1185),
+           (145,-1350),(65,-1405),(164,-1480),(100,-1570),(126,-1670))
+V_MONSTERS=((212,65,0,0),(24,-325,1,1),(212,-965,2,0),(24,-1355,1,1),(150,-1095,1,1))
+V_DRONES=((218,-90),(22,-260),(225,-430),(218,-835),(22,-1050),(218,-1280))
 
 def clamp(x,a,b): return max(a,min(b,x))
 def sprite(name,x,y,flip=False):
@@ -106,14 +131,21 @@ class Game:
         p.images[0].load(0,0,os.path.join(ASSET_DIR,'bank0.png'));p.images[1].load(0,0,os.path.join(ASSET_DIR,'bank1.png'))
         p.images[2].load(0,0,os.path.join(ASSET_DIR,'title.png'))
         self.audio=Audio(); self.mode='title'; self.frame=0; self.stage=0; self.clear_times=[0.]*5
+        self.hard=False;self.speed_phase=0;self.edge_input=True
         self.audio.music(0)
         p.mouse(True);p.run(self.update,self.draw)
     def start(self, stage=None):
+        self.speed_phase=0
         if stage is not None:self.stage=stage
+        self.finish=BLACKOUT_FINISH if self.stage==3 else FINISH
+        self.blackout_count=0;self.blackout_tick=-1;self.blackout_hold_ticks=0
+        self.blackout_clock=0;self.blackout_next=BLACKOUT_FIRST_START
+        self.blackout_first=False;self.blackout_duration=0
+        self.blackout_rng=(self.frame+431)%65536
         if self.stage==0:self.clear_times=[0.]*5
         p.images[2].load(0,0,os.path.join(ASSET_DIR,'spin.png'))
         self.mode='play';self.x=40.;self.y=170.;self.vx=RUN;self.vy=0.;self.camera=0.
-        self.vertical=self.stage==4;self.cam_y=0.;self.base_pl=V_PLATFORMS if self.vertical else PLATFORMS;self.base_an=V_ANCHORS if self.vertical else ANCHORS;self.monsters=V_MONSTERS if self.vertical else (MONSTERS[::2] if self.stage==3 else MONSTERS);self.drones=V_DRONES if self.vertical else (DRONES[1:] if self.stage==3 else DRONES)
+        self.vertical=self.stage==4;self.cam_y=0.;self.base_pl=V_PLATFORMS if self.vertical else (BLACKOUT_PLATFORMS if self.stage==3 else PLATFORMS);self.base_an=V_ANCHORS if self.vertical else (BLACKOUT_ANCHORS if self.stage==3 else ANCHORS);self.monsters=V_MONSTERS if self.vertical else (BLACKOUT_MONSTERS if self.stage==3 else MONSTERS);self.drones=V_DRONES if self.vertical else (BLACKOUT_DRONES if self.stage==3 else DRONES)
         if self.vertical:self.x=85.;self.vx=0.
         self.t=0.;self.play_ticks=0;self.ground=True;self.hook=None;self.length=0.;self.spin=0.;self.spin_duration=.42
         self.inv=0.;self.hp=3;self.cool=0.;self.message=0.;self.shake=0.;self.stretch=0.
@@ -125,8 +157,9 @@ class Game:
         # Type 1 is the bomb-throwing monster. The exit guard is a distinct
         # monster, placed on the last accessible deck in every area.
         # Extended horizontal course uses the former far-deck enemies.
-        if self.vertical:self.monsters+=((70,-585,3,0),)
-        else:self.monsters+=((FINISH+20,184,3,0),)
+        if self.vertical:self.monsters+=((205,-1480,3,0),)
+        elif self.stage==3:self.monsters+=((self.finish+20,170,3,0),)
+        else:self.monsters+=((self.finish+20,184,3,0),)
         self.guard=len(self.monsters)-1
         self.door_closed=self.stage in DOOR_STAGES;self.door_wait=False
         self.enemy_respawn={};self.drone_respawn={}
@@ -134,10 +167,12 @@ class Game:
         self.timeout=False;self.exit_blocked=False;self.exit_fuse=0.;self.rubble=False
         self.guard_bomb_dropped=False;self.guard_windup=0.;self.guard_origin=None;self.door_supply=0.;self.bomb_kills=0
         self.time_over=False
+        self.lift_progress=[v[1] for v in V_LIFTS];self.lift_boarded=[False]*len(V_LIFTS);self.lift_launch=False
         self.platforms,self.anchors,self.quake=self.geometry(0.)
+        self.previous_platforms=self.platforms
         self.hearts=[]
         if self.vertical:
-            for i in (1,3,5):
+            for i in (1,3,8,10,13):
                 a=self.base_pl[i];b=self.base_pl[i+1]
                 self.hearts.append((120.,(a[1]+b[1])*.5))
         else:
@@ -145,10 +180,13 @@ class Game:
                 a=self.base_pl[i];b=self.base_pl[i+1]
                 self.hearts.append(((a[0]+a[2]+b[0])*.5,min(a[1],b[1])-25.))
         self.hearts_taken=set()
-        self.audio.silence();self.audio.music(self.stage)
+        self.audio.silence()
+        if self.vertical:self.mode="last_intro";self.intro_armed=False
+        else:self.audio.music(self.stage)
     def geometry(self,t):
         # All geometry, contact points and wire anchors share one clock.
         rotate=self.stage==3
+        if rotate:t=max(0.,t-self.blackout_hold_ticks*DT)
         # Area 2 has stable geometry; only floor belts move.
         qx=qy=0.
         amp=12
@@ -161,7 +199,11 @@ class Game:
             return r*math.cos(a),r*math.sin(a)
         pl=[];an=[]
         for i,(x,y,w) in enumerate(self.base_pl):
-            dx,dy=orbit(i);pl.append((x+qx+dx,y+qy+dy,w))
+            dx,dy=orbit(i)
+            # Area 3: lower the deck spanning the third/fourth ceiling-belt handoff.
+            if self.stage==2 and i==3:dy+=49.
+            if self.vertical and i in V_LIFT_IDS:y=self.lift_height(V_LIFTS[V_LIFT_IDS.index(i)],t)
+            pl.append((x+qx+dx,y+qy+dy,w))
         if self.stage==2:
             self.anchor_active=[]
             for i in range(len(CEILING_BELTS)*BELT_NODES):
@@ -171,10 +213,82 @@ class Game:
             for i,(x,y) in enumerate(self.base_an):
                 dx,dy=orbit(i,True);an.append((x+qx+dx,y+qy+dy))
         return pl,an,(qx,qy)
+    def blackout_random(self,lo,hi):
+        # Local deterministic PRNG; no global random state or new imports.
+        self.blackout_rng=(self.blackout_rng*25173+13849)%65536
+        return lo+self.blackout_rng%(hi-lo+1)
+    def blackout_spawn(self):
+        # Reinforcements at every restoration. Reserve existing patrol slots,
+        # including dead enemies that can respawn. Never spawn on Denko.
+        count=3 if self.blackout_first else 2
+        candidates=[]
+        for i,(x,y,w) in enumerate(self.platforms):
+            bx,by,bw=self.base_pl[i]
+            for u in range(18,int(w)-17,24):
+                wx=x+u;base_x=bx+u
+                if wx<self.camera+12 or wx>min(self.finish+80,self.camera+460):continue
+                if abs(wx-self.x)<40 and abs(y-18-self.y)<44:continue
+                if any(abs(base_x-ex)<24 and abs(by-ey)<1 for ex,ey,typ,throw in self.monsters):continue
+                candidates.append((0 if wx<=self.camera+228 else 1,base_x,by,wx))
+        # Visible floors first, then the next approaching floor if needed.
+        candidates.sort()
+        chosen=[]
+        for _,bx,by,wx in candidates:
+            if all(abs(wx-v[2])>=24 for v in chosen):chosen.append((bx,by,wx))
+            if len(chosen)==count:break
+        for j,(bx,by,wx) in enumerate(chosen):
+            i=len(self.monsters);typ=(j+self.blackout_count-1)%3
+            self.monsters+=((bx,by,typ,int(typ==1)),)
+            self.fired[i]=self.t+.8
+    def blackout_step(self):
+        # Once per real update, including HARD extra physics substeps and hitstop.
+        if not self.edge_input:return self.blackout_first
+        self.blackout_clock+=1
+        if self.blackout_tick<0:
+            if self.blackout_clock<self.blackout_next:return False
+            self.blackout_first=self.blackout_count==0
+            self.blackout_tick=0;self.blackout_count+=1
+            self.blackout_duration=BLACKOUT_FIRST_DURATION if self.blackout_first else self.blackout_random(BLACKOUT_MIN_DURATION,BLACKOUT_MAX_DURATION)
+            self.audio.blackout_motor()
+        else:self.blackout_tick+=1
+        if self.blackout_tick==BLACKOUT_FADE:self.audio.blackout_fade()
+        if self.blackout_tick>=self.blackout_duration:
+            self.blackout_spawn()
+            self.blackout_tick=-1;self.blackout_first=False
+            self.blackout_next=self.blackout_clock+self.blackout_random(BLACKOUT_GAP_MIN,BLACKOUT_GAP_MAX)
+            self.audio.blackout_resume();return False
+        return self.blackout_first
+    def blackout_light(self):
+        if self.stage!=3 or self.blackout_tick<0:return 0
+        t=self.blackout_tick
+        # 0 = normal; 1 = near-black; 2 = low red emergency lighting.
+        if t<BLACKOUT_FLICKER:return 1 if (t//6)%2==1 else 0
+        if t<BLACKOUT_FLICKER+12:return 1
+        return 2 if ((t-BLACKOUT_FLICKER-12)//12)%2==0 else 1
+    def lift_height(self,spec,t):
+        i,bottom,top,speed,offset=spec
+        span=bottom-top
+        q=((t+offset)*speed)%(2*span)
+        return bottom-(q if q<=span else 2*span-q)
+    def lift_rider(self):
+        return self.vertical and self.ground and self.ground_id in V_LIFT_IDS
+    def lift_release(self,reel):
+        # Release the approach wire to land only when descending above a lift.
+        # Never cancel a newly fired upward wire from a grounded rider.
+        if not self.vertical or reel or self.hook_id is None or self.ground or self.lift_launch:return
+        for j,(i,bottom,top,speed,offset) in enumerate(V_LIFTS):
+            x,y,w=self.platforms[i]
+            if self.hook[1]<bottom-100 or self.hook[1]>bottom-15:continue
+            if x+5<=self.x<=x+w-5 and y-105<=self.y<y-20 and self.y>=top-20:
+                self.release();self.vy=max(0.,self.vy);return
     def move_factory(self):
         old=self.platforms;self.platforms,self.anchors,self.quake=self.geometry(self.t)
+        self.previous_platforms=old
         if self.ground and self.ground_id is not None:
             i=self.ground_id;self.x+=self.platforms[i][0]-old[i][0];self.y+=self.platforms[i][1]-old[i][1]
+            if self.lift_rider():
+                j=V_LIFT_IDS.index(i);self.lift_boarded[j]=True
+                self.lift_progress[j]=min(self.lift_progress[j],self.platforms[i][1])
         if self.hook_id is not None:
             if not self.anchor_available(self.hook_id):
                 # The bolt is now turning around the roller to the hidden return run.
@@ -189,6 +303,12 @@ class Game:
         return 0.
     def visible(self,ax,ay):
         return self.camera+5<=ax<=self.camera+235 and self.cam_y+26<=ay<=self.cam_y+212
+    def anchor_height_allowed(self,ay,minimum_rise=0.):
+        # The vertical stage always requires an upward shot.
+        if self.vertical:
+            return ay<self.y and ay<=self.y-minimum_rise and (self.hook is None or ay<self.hook[1])
+        # Horizontal stages allow high handoffs to lower ceiling steps.
+        return self.y-self.cam_y<=H/2 or (ay<self.y and ay<=self.y-minimum_rise)
     def target(self):
         if not self.player_on_screen():return None
         # Prefer forward points horizontally and high points in the shaft.
@@ -196,35 +316,54 @@ class Game:
         for i,(ax,ay) in enumerate(self.anchors):
             if i==self.hook_id or not self.anchor_available(i):continue
             dx=ax-self.x;dy=ay-self.y;d=math.sqrt(dx*dx+dy*dy)
-            if d>REACH or dy>-12 or (not self.vertical and dx< -26) or not self.visible(ax,ay):continue
-            sc=d+dy*1.15+abs(dx)*.12 if self.vertical else d-dx*.95
-            if sc<score:best=(ax,ay);score=sc
+            if d>REACH or not self.anchor_height_allowed(ay,0. if self.vertical else 12.) or (not self.vertical and dx< -26) or not self.visible(ax,ay):continue
+            if self.vertical:
+                # Height first, distance only breaks ties. Never descend to another anchor.
+                if best is None or ay<best[1] or (ay==best[1] and d<score):best=(ax,ay);score=d
+            else:
+                sc=d-dx*.95
+                if sc<score:best=(ax,ay);score=sc
         return best
     def touch_target(self):
+        if not self.player_on_screen():return None
         best=None;dist=15**2
+        highest=self.target() if self.vertical else None
+        if self.vertical and highest is None:return None
         for i,(ax,ay) in enumerate(self.anchors):
+            if self.vertical and ay!=highest[1]:continue
             if i==self.hook_id or not self.anchor_available(i) or not self.visible(ax,ay):continue
-            if (ax-self.x)**2+(ay-self.y)**2>REACH**2:continue
+            if not self.anchor_height_allowed(ay) or (ax-self.x)**2+(ay-self.y)**2>REACH**2:continue
             d=(ax-self.camera-p.mouse_x)**2+(ay-self.cam_y-p.mouse_y)**2
             if d<dist:best=(ax,ay);dist=d
         return best
     def player_on_screen(self):
         # Same logical playfield as the wire, excluding HUD and touch controls.
         return self.camera<=self.x<self.camera+W and self.cam_y+24<=self.y<self.cam_y+216
+    def outside_for_fail(self):
+        if self.y>=self.cam_y+216:
+            return self.y-PLAYER_FALL_MARGIN>=self.cam_y+216
+        return not self.player_on_screen()
+    def fallen(self):
+        return self.outside_for_fail() and not self.wire_on_screen()
     def attach(self,a=None):
         # An offscreen player may reel the existing wire, never fire a new one.
         if not self.player_on_screen():return False
         if a is None:a=self.target()
-        if a is None or not self.visible(*a):return False
+        elif self.vertical:
+            highest=self.target()
+            if highest is None or a[1]!=highest[1]:return False
+        if a is None or not self.anchor_height_allowed(a[1]) or not self.visible(*a):return False
         d=math.sqrt((self.x-a[0])**2+(self.y-a[1])**2)
         if d>REACH:return False
         i=self.anchors.index(a)
         if not self.anchor_available(i):return False
         self.hook=a;self.hook_id=i;self.length=max(30.,d)
-        self.ground=False;self.spin=0.;self.reel_pulse=0.;self.reeling=False;self.wire_lost=0;self.snap_fall=False;self.burst(*a,10,8);self.audio.effect(27);return True
+        self.lift_launch=self.lift_rider()
+        if not self.lift_launch:self.ground=False
+        self.spin=0.;self.reel_pulse=0.;self.reeling=False;self.wire_lost=0;self.snap_fall=False;self.burst(*a,10,8);self.audio.effect(27);return True
     def release(self):
         if self.hook is None:return
-        self.hook=None;self.hook_id=None;self.reel_pulse=0.;self.reeling=False;self.wire_lost=0;self.snap_fall=False;self.spin=0.0001;self.spins+=1;self.ground=False
+        self.hook=None;self.hook_id=None;self.lift_launch=False;self.reel_pulse=0.;self.reeling=False;self.wire_lost=0;self.snap_fall=False;self.spin=0.0001;self.spins+=1;self.ground=False
         # Carry tangential velocity, no artificial forward teleport or impulse.
         self.spin_duration=.42
         for a,b,w in self.platforms:
@@ -253,9 +392,7 @@ class Game:
         qx,qy=self.quake
         return x+qx,y+qy+math.sin(self.t*2.5+i*2.)*3.
     def update_hearts(self):
-        if self.hp>=3 or self.hook is None or self.length<HEART_MIN_WIRE:return
-        ax,ay=self.hook
-        if (self.x-ax)**2+(self.y-ay)**2<(HEART_MIN_WIRE-8.)**2:return
+        if self.hp>=3:return
         for i in range(len(self.hearts)):
             if i in self.hearts_taken:continue
             x,y=self.heart_pos(i)
@@ -264,35 +401,43 @@ class Game:
                 self.burst(x,y,14,8);self.audio.effect(45);break
     def hurt(self):
         if self.inv>0:return
-        self.hp-=1;self.inv=2.4;self.shake=.16;self.vx*=.55;self.audio.effect(28);self.burst(self.x,self.y,8)
+        self.hp-=1;self.inv=FPS;self.shake=.16;self.vx*=.55;self.audio.effect(28);self.burst(self.x,self.y,8)
         if self.hp<=0:self.end(False)
     def end(self,won):
         if won:self.clear_times[self.stage]=self.t
         self.mode='clear' if won else 'fail';self.audio.silence();self.audio.effect(31 if won else 30)
     def ending(self):
         self.mode='ending';self.ending_frame=0;self.ending_armed=False
-        p.images[2].load(0,0,os.path.join(ASSET_DIR,'ending.png'));self.audio.ending();self.reunion=False
+        p.images[2].load(0,0,os.path.join(ASSET_DIR,'reunion.png'));self.audio.ending();self.reunion=False
     def title(self):
         self.mode='title';self.stage=0;p.images[2].load(0,0,os.path.join(ASSET_DIR,'title.png'));self.audio.silence();self.audio.music(0)
+    def move_left(self):
+        return p.btn(p.KEY_LEFT) or (self.vertical and p.btn(p.MOUSE_BUTTON_LEFT) and p.mouse_y>=216 and p.mouse_x<60)
+    def move_right(self):
+        return p.btn(p.KEY_RIGHT) or (self.vertical and p.btn(p.MOUSE_BUTTON_LEFT) and p.mouse_y>=216 and p.mouse_x>=180)
+    def hanging_kick_mode(self):
+        return self.vertical and self.hook is not None and not self.ground
     def inputs(self):
         touch=p.btn(p.MOUSE_BUTTON_LEFT) and p.mouse_y>=216
-        tap=p.btnp(p.MOUSE_BUTTON_LEFT) and p.mouse_y>=216
+        tap=self.pressed(p.MOUSE_BUTTON_LEFT) and p.mouse_y>=216
         col=clamp(p.mouse_x//60,0,3)
-        kick=p.btnp(p.KEY_A) or (not self.vertical and p.btnp(p.KEY_RIGHT)) or (tap and col==0)
-        jump=p.btnp(p.KEY_Z) or p.btnp(p.KEY_SPACE) or (not self.vertical and p.btnp(p.KEY_UP)) or (tap and col==1)
-        wire=p.btnp(p.KEY_X) or (not self.vertical and p.btnp(p.KEY_LEFT)) or (self.vertical and p.btnp(p.KEY_UP)) or (tap and col==2)
+        kick=self.pressed(p.KEY_A) or (not self.vertical and self.pressed(p.KEY_RIGHT)) or (not self.vertical and tap and col==0)
+        if self.hanging_kick_mode():
+            kick=kick or self.pressed(p.KEY_LEFT) or self.pressed(p.KEY_RIGHT) or (tap and col in (0,3))
+        jump=self.pressed(p.KEY_Z) or self.pressed(p.KEY_SPACE) or (not self.vertical and self.pressed(p.KEY_UP)) or (not self.vertical and tap and col==1)
+        wire=self.pressed(p.KEY_X) or (not self.vertical and self.pressed(p.KEY_LEFT)) or (self.vertical and self.pressed(p.KEY_UP)) or (tap and col==(1 if self.vertical else 2))
         # C and the fourth touch button have exactly the same meaning.
         # UP is JUMP in horizontal areas and WIRE in area 5; DOWN reels.
-        reel_tap=p.btnp(p.KEY_C) or p.btnp(p.KEY_DOWN) or (tap and col==3)
+        reel_tap=self.pressed(p.KEY_C) or self.pressed(p.KEY_DOWN) or (tap and col==(2 if self.vertical else 3))
         if reel_tap and self.hook is not None:self.reel_pulse=REEL_TAP
-        reel=p.btn(p.KEY_C) or p.btn(p.KEY_DOWN) or (touch and col==3) or self.reel_pulse>0.
+        reel=p.btn(p.KEY_C) or p.btn(p.KEY_DOWN) or (touch and col==(2 if self.vertical else 3)) or self.reel_pulse>0.
         self.reel_pulse=max(0.,self.reel_pulse-DT)
         extend=p.btn(p.KEY_S)
         return kick,jump,wire,reel,extend
     def physics(self,reel,extend):
         self.reeling=bool(reel and self.hook is not None)
         h=DT/3
-        for _ in range(3):
+        for substep in range(3):
             oldy=self.y;oldx=self.x;was_ground=self.ground
             if self.hook:
                 ax,ay=self.hook;dx=self.x-ax;dy=self.y-ay;d=max(.01,math.sqrt(dx*dx+dy*dy));nx=dx/d;ny=dy/d
@@ -312,12 +457,14 @@ class Game:
                 force=max(0.,stretch*90+radial*8) if stretch>0 else 0.
                 force=min(1800.,force)
                 drive=130 if p.btn(p.KEY_D) else 72
-                if self.vertical:drive=100. if p.btn(p.KEY_RIGHT) else (-100. if p.btn(p.KEY_LEFT) else 0.)
+                if self.vertical:
+                    # A fresh press kicks; holding the same direction continues swing thrust.
+                    drive=-100. if self.move_left() else (100. if self.move_right() else 0.)
                 self.vx+=(drive-force*nx)*h
                 self.vy+=(GRAVITY-force*ny)*h
             else:
                 goal=100. if p.btn(p.KEY_D) else RUN
-                if self.vertical:goal=85. if p.btn(p.KEY_RIGHT) else (-85. if p.btn(p.KEY_LEFT) else 0.)
+                if self.vertical:goal=85. if self.move_right() else (-85. if self.move_left() else 0.)
                 if self.door_closed and self.x>=self.door_pos()[0]-DOOR_STOP-.01:goal=0.
                 elif self.ground:goal+=self.belt(self.ground_id)
                 # Gentle aerial steering preserves launch momentum.
@@ -329,8 +476,15 @@ class Game:
             # One-way platforms; sweep crossing at the player's feet.
             if self.vy>=0:
                 for i,(ax,ay,w) in enumerate(self.platforms):
-                    if ax+2<=self.x<=ax+w-2 and oldy+20<=ay+.15 and self.y+20>=ay:
+                    prev_y=ay
+                    if self.vertical and i in V_LIFT_IDS and substep==0 and not was_ground:
+                        prev_y=max(ay,self.previous_platforms[i][1])
+                    if ax+2<=self.x<=ax+w-2 and oldy+20<=prev_y+.15 and self.y+20>=ay:
                         self.y=ay-20;impact=self.vy;self.vy=0.;self.ground=True;self.ground_id=i
+                        if self.vertical and i in V_LIFT_IDS and self.hook is not None and not self.lift_launch and not reel:
+                            for lid,lower,upper,speed,offset in V_LIFTS:
+                                if lid==i and lower-100<=self.hook[1]<=lower-15:
+                                    self.release();self.ground=True;self.ground_id=i;self.spin=0.;break
                         if not was_ground:
                             self.burst(self.x,ay-2,6,6);self.stretch=.13
                             if impact>120:self.shake=.09;self.audio.effect(43)
@@ -351,7 +505,13 @@ class Game:
         a,y,w=self.platforms[2]
         return a+(DOOR_X-self.base_pl[2][0]),y
     def exit_pos(self):
-        return (120.,V_GOAL) if self.vertical else (FINISH+8.,162.)
+        return (150.,V_GOAL) if self.vertical else (self.finish+8.,148. if self.stage==3 else 162.)
+    def at_stairs(self):
+        return self.vertical and self.ground and self.ground_id==len(self.platforms)-1 and V_STAIR_LEFT<=self.x<=V_STAIR_RIGHT and abs(self.y-V_GOAL)<1.
+    def stair_release(self,reel):
+        # On the roof approach, letting go of REEL lowers Denko onto the landing.
+        if self.vertical and not reel and self.hook_id==len(self.anchors)-1 and V_STAIR_LEFT<=self.x<=V_STAIR_RIGHT and V_GOAL-55.<=self.y<V_GOAL-2.:
+            self.release();self.vy=max(0.,self.vy)
     def kill_enemy(self,i):
         if i in self.dead:return
         self.dead.add(i)
@@ -513,6 +673,9 @@ class Game:
         x,y,typ,throw=self.monsters[i]
         offset=math.sin(self.t*(.8+typ*.35)+i)*(4 if i==self.guard and not self.vertical else 16)
         hop=self.enemy_hop(i)
+        if self.vertical and i==len(V_MONSTERS)-1:
+            px,py,w=self.platforms[V_LIFT_IDS[1]]
+            return clamp(x+offset,px+12,px+w-12),py-18-hop
         for j,(px,py,w) in enumerate(self.base_pl):
             if px<=x<=px+w and abs(py-y)<1:
                 dx=self.platforms[j][0]-px;dy=self.platforms[j][1]-py
@@ -520,58 +683,104 @@ class Game:
         return x+offset,y-18-hop
     def drone_pos(self,i):
         x,y=self.drones[i];return x+math.sin(self.t*1.1+i)*20,y+math.sin(self.t*1.4+i)*13
+    def pressed(self,key):
+        return self.edge_input and p.btnp(key)
     def update(self):
-        self.frame+=1
+        self.edge_input=True
         self.audio.advance()
+        if self.mode!='play':
+            self.step()
+            return
+        # Invulnerability is one second at the original 30 Hz update rate,
+        # independent of HARD and hitstop. Falling never checks this counter.
+        self.inv=max(0,self.inv-1)
+        self.speed_phase+=13 if self.hard else 10
+        while self.speed_phase>=10:
+            self.speed_phase-=10
+            self.step()
+            self.edge_input=False
+            if self.mode!='play':break
+        self.edge_input=True
+    def step(self):
+        self.frame+=1
+        if self.mode=='title':
+            if self.pressed(p.KEY_H) or (self.pressed(p.MOUSE_BUTTON_LEFT) and 174<=p.mouse_x<212 and 183<=p.mouse_y<201):
+                self.hard=not self.hard
+                return
         if self.mode=='ending':
             self.ending_frame+=1
+            if self.ending_frame==190:
+                p.images[2].load(0,0,os.path.join(ASSET_DIR,'ending.png'));self.reunion=True
             if not (p.btn(p.KEY_Z) or p.btn(p.KEY_SPACE) or p.btn(p.KEY_UP) or p.btn(p.MOUSE_BUTTON_LEFT)):self.ending_armed=True
-            if self.ending_armed and self.ending_frame>=180 and (p.btnp(p.KEY_Z) or p.btnp(p.KEY_SPACE) or p.btnp(p.KEY_UP) or p.btnp(p.MOUSE_BUTTON_LEFT)):
+            if self.ending_armed and self.ending_frame>=220 and (self.pressed(p.KEY_Z) or self.pressed(p.KEY_SPACE) or self.pressed(p.KEY_UP) or self.pressed(p.MOUSE_BUTTON_LEFT)):
                 self.title()
             return
+        if self.mode=='last_intro':
+            if not (p.btn(p.KEY_Z) or p.btn(p.KEY_SPACE) or p.btn(p.KEY_UP) or p.btn(p.MOUSE_BUTTON_LEFT)):self.intro_armed=True
+            if self.intro_armed and (self.pressed(p.KEY_Z) or self.pressed(p.KEY_SPACE) or self.pressed(p.KEY_UP) or self.pressed(p.MOUSE_BUTTON_LEFT)):
+                self.mode='play';self.audio.music(self.stage)
+            return
         if self.mode!='play':
-            if p.btnp(p.KEY_Z) or p.btnp(p.KEY_SPACE) or p.btnp(p.KEY_UP) or p.btnp(p.MOUSE_BUTTON_LEFT):
+            if self.pressed(p.KEY_Z) or self.pressed(p.KEY_SPACE) or self.pressed(p.KEY_UP) or self.pressed(p.MOUSE_BUTTON_LEFT):
                 if self.mode=='clear' and self.stage==4:self.ending()
                 else:self.start(self.stage+1 if self.mode=='clear' else (0 if self.mode=='title' else self.stage))
             return
-        if p.btnp(p.KEY_R):self.start();return
+        if self.pressed(p.KEY_R):self.start();return
+        if self.stage==3 and self.blackout_step():
+            self.play_ticks+=1;self.t=self.play_ticks/FPS;self.blackout_hold_ticks+=1
+            self.update_deadline();return
         if self.freeze>0:
             self.freeze-=1;return
         # Previous enemy heads for relative-motion stomp detection.
         previous_enemy_y=[self.enemy_pos(i)[1] for i in range(len(self.monsters))]
         self.play_ticks+=1;self.t=self.play_ticks/FPS;self.move_factory();self.update_respawns()
-        if self.vertical:self.cam_y=max(V_GOAL-110.,self.cam_y-V_SCROLL*DT)
+        if self.vertical:
+            cap=V_GOAL-110.
+            for j,(i,bottom,top,speed,offset) in enumerate(V_LIFTS):
+                # A waiting shaft remains in view until the rider ascends it.
+                # Once the upper dock is reached, the camera resumes its climb.
+                if self.lift_progress[j]>top+65:
+                    cap=max(cap,self.lift_progress[j]-155.)
+                    break
+            next_y=max(cap,self.cam_y-V_SCROLL*DT)
+            if self.lift_rider():
+                y=self.platforms[self.ground_id][1]
+                next_y=min(next_y,y-155.)
+                self.cam_y=max(y-175.,min(self.cam_y,next_y))
+            else:self.cam_y=min(self.cam_y,next_y)
         else:
-            cap=FINISH-175.
+            cap=self.finish-175.
             if self.door_closed:
                 cap=min(cap,self.door_pos()[0]-145.)
                 if self.door_wait:cap=min(cap,max(self.camera,self.door_pos()[0]-195.))
             self.camera=min(cap,self.camera+SCROLL*DT)
         # Once both player and anchor leave the playfield, no grace or transfer.
-        if not self.player_on_screen() and not self.wire_on_screen():
+        if self.fallen():
             self.end(False);return
         self.update_deadline()
-        self.inv=max(0.,self.inv-DT);self.shake=max(0.,self.shake-DT);self.stretch=max(0.,self.stretch-DT)
+        self.shake=max(0.,self.shake-DT);self.stretch=max(0.,self.stretch-DT)
         kick,jump,wire,reel,extend=self.inputs()
         self.kick=max(0.,self.kick-DT)
         if self.vertical:
-            if p.btn(p.KEY_LEFT):self.facing=-1
-            elif p.btn(p.KEY_RIGHT):self.facing=1
-            elif abs(self.vx)>20:self.facing=1 if self.vx>0 else -1
+            if self.move_left():self.facing=-1
+            elif self.move_right():self.facing=1
+            elif not self.hanging_kick_mode() and abs(self.vx)>20:self.facing=1 if self.vx>0 else -1
         else:self.facing=1
         if kick and self.kick<=0.:
             if not self.throw_bomb():
                 self.kick=KICK_TIME;self.kick_dir=self.facing;self.audio.effect(37)
-        if p.btnp(p.MOUSE_BUTTON_LEFT) and 24<=p.mouse_y<216:
+        if self.pressed(p.MOUSE_BUTTON_LEFT) and 24<=p.mouse_y<216:
             a=self.touch_target()
             if a is not None:self.attach(a)
         if wire:self.attach()
         if jump and self.hook is not None:self.release()
         elif jump and self.ground:self.vy=-153.;self.ground=False;self.audio.effect(26)
         self.update_wire_loss()
-        if not self.player_on_screen() and not self.wire_on_screen():
+        if self.fallen():
             self.end(False);return
         oldx,oldy,oldvy=self.x,self.y,self.vy
+        self.lift_release(reel or wire)
+        self.stair_release(reel)
         self.physics(reel,extend)
         if self.spin:
             self.spin+=DT/self.spin_duration
@@ -580,7 +789,7 @@ class Game:
         # The nine-frame snap grace is only available to an onscreen player.
         if self.snap_fall and self.ground:
             self.snap_fall=False
-        if not self.player_on_screen() and not self.wire_on_screen():
+        if self.fallen():
             self.end(False);return
         if self.door_closed:
             dx,dy=self.door_pos()
@@ -588,16 +797,16 @@ class Game:
             if oldx<=dx and self.x>=dx-12:
                 self.x=dx-12;self.vx=min(0.,self.vx)
         if self.exit_blocked:
-            if self.vertical and self.y<=V_GOAL:self.y=V_GOAL+1.;self.vy=max(0.,self.vy)
-            elif not self.vertical and self.x>=FINISH:self.x=FINISH-1.;self.vx=min(0.,self.vx)
-        elif not self.door_closed and ((self.vertical and self.y<=V_GOAL) or (not self.vertical and self.x>=FINISH)):
+            if not self.vertical and self.x>=self.finish:self.x=self.finish-1.;self.vx=min(0.,self.vx)
+        elif not self.door_closed and (self.at_stairs() or (not self.vertical and self.x>=self.finish)):
             self.end(True);return
         if abs(self.vx)>105 or (self.hook and abs(self.vx)>65):
             self.trail.append((self.x,self.y));self.trail=self.trail[-4:]
         elif self.trail:self.trail.pop(0)
         for i,(x,y,typ,throw) in enumerate(self.monsters):
-            if i in self.dead or abs(x-self.x)>190 or abs(y-self.y)>190:continue
+            if i in self.dead:continue
             ex,ey=self.enemy_pos(i)
+            if abs(ex-self.x)>190 or abs(ey-self.y)>190:continue
             if typ==1 and abs(ex-self.x)<135 and self.t>=self.fired.get(i,0.):
                 if self.spawn_bomb(ex,ey-9, -72. if self.x<ex else 72.,-85.):
                     self.fired[i]=self.t+2.6+i*.11;self.burst(ex,ey,10,3)
@@ -627,7 +836,7 @@ class Game:
         self.update_bombs()
         if self.mode=='play':self.update_hearts()
         self.check_time_over()
-        if self.mode=='play' and not self.player_on_screen() and not self.wire_on_screen():
+        if self.mode=='play' and self.fallen():
             self.end(False);return
         for a in self.particles[:]:
             a[0]+=a[2]*DT;a[1]+=a[3]*DT;a[3]+=120*DT;a[4]-=DT
@@ -685,9 +894,9 @@ class Game:
             x=int(ax-c);ay=int(ay-self.cam_y)
             if -45<x<285 and 12<ay<230:
                 if self.stage==3:
-                    bx=int(ANCHORS[i][0]+self.quake[0]-c);by=int(ANCHORS[i][1]+self.quake[1]);r=20
+                    bx=int(self.base_an[i][0]+self.quake[0]-c);by=int(self.base_an[i][1]+self.quake[1]);r=20
                     p.circb(bx,by,r,6);p.line(bx,by,x,ay,10)
-                    ang=self.t*.85*(1 if i%2 else -1)+i*1.17
+                    ang=(self.t-self.blackout_hold_ticks*DT)*.85*(1 if i%2 else -1)+i*1.17
                     for j in range(4):
                         a=ang+j*1.5708;p.line(bx,by,bx+int(r*math.cos(a)),by+int(r*math.sin(a)),6)
                 if self.stage==2:
@@ -698,10 +907,25 @@ class Game:
                     p.rect(x-37,ay-6,74,8,6);p.line(x-37,ay-6,x+36,ay-6,7)
                     for k in range(-32,33,16):p.line(x+k,ay-6,x+k+8,ay+1,1)
                     p.circ(x,ay,4,1);p.circb(x,ay,4,10);p.pset(x,ay,7)
+        if self.vertical:
+            for i,lower,upper,speed,offset in V_LIFTS:
+                x,_,w=self.platforms[i]
+                top=max(24,int(upper-self.cam_y));bottom=min(215,int(lower-self.cam_y)+12)
+                if top<bottom:
+                    for xx in (int(x)+2,int(x+w)-3):
+                        p.rect(xx,top,3,bottom-top,1);p.line(xx+1,top,xx+1,bottom,6)
+                    for yy in (int(upper-self.cam_y),int(lower-self.cam_y)):
+                        if 24<=yy<212:p.line(int(x),yy,int(x+w),yy,10)
         for i,(a,y,w) in enumerate(self.platforms):
             x=int(a-c);y=int(y-self.cam_y)
             if x+w<0 or x>=240 or y<12 or y>216:continue
             p.rect(x,y,w,12,1);p.rect(x,y,w,3,7);p.rect(x,y+3,w,6,6)
+            if self.vertical and i in V_LIFT_IDS:
+                p.rect(x,y,w,12,1);p.rectb(x,y,w,12,10)
+                p.line(x+2,y+2,x+w-3,y+2,7)
+                for xx in range(x+8,x+int(w)-4,16):
+                    p.line(xx-3,y+8,xx,y+4,10);p.line(xx,y+4,xx+3,y+8,10)
+                continue
             speed=self.belt(i)
             if speed:
                 direction=1 if speed>0 else -1
@@ -716,11 +940,21 @@ class Game:
                 if y<204:
                     depth=min(216-y-12,28) if self.vertical else 216-y-12
                     p.rect(x+k,y+12,5,depth,1);p.line(x+k+5,y+12,x+k+40,y+12+depth,1)
-        gx=int(FINISH-c)
+        gx=int(self.finish-c)
         if self.vertical:
-            gy=int(V_GOAL-self.cam_y)
-            if 26<gy<212:p.line(0,gy,239,gy,10);centered(gy-18,'EXIT')
-        elif -10<gx<240:p.rect(gx,139,25,45,1);p.rectb(gx,139,25,45,10);label(gx+1,143,'GO')
+            gy=int(V_TOP_FLOOR-self.cam_y)
+            if -10<gy<255:
+                # Staircase above the last deck; its first step marks the landing.
+                for j in range(8):
+                    sx=150+j*8;sy=gy-(j+1)*7
+                    p.rect(sx,sy,8,(j+1)*7,1);p.line(sx,sy,sx+7,sy,7)
+                p.line(150,gy-23,213,gy-79,6)
+                for j in range(4):
+                    sx=150+j*16;p.line(sx,gy-7-j*14,sx,gy-23-j*14,6)
+                p.line(108,gy-2,149,gy-2,10)
+        elif -10<gx<240:
+            gy=125 if self.stage==3 else 139
+            p.rect(gx,gy,25,45,1);p.rectb(gx,gy,25,45,10);label(gx+1,gy+4,'GO')
         if self.door_closed:
             dx,dy=self.door_pos();x=int(dx-c);y=int(dy-self.cam_y)
             # Transparent-looking 16-color glass: leave the actual scene
@@ -737,7 +971,7 @@ class Game:
             ex,ey=self.exit_pos();xx=int(ex-c);yy=int(ey-self.cam_y)
             if self.rubble:
                 if self.vertical:
-                    for k in range(0,240,15):p.rect(k,yy-7+(k%3),14,13,4);p.rectb(k,yy-7+(k%3),14,13,13)
+                    for k in range(120,210,15):p.rect(k,yy-7+(k%3),14,23,4);p.rectb(k,yy-7+(k%3),14,23,13)
                 else:
                     for k in range(4):p.rect(xx-12+(k%2)*7,yy-26+k*12,24,13,4);p.rectb(xx-12+(k%2)*7,yy-26+k*12,24,13,13)
             elif self.exit_fuse>0:
@@ -747,7 +981,7 @@ class Game:
         p.rect(0,212,240,4,8)
     def draw_rooftop(self):
         f=self.ending_frame
-        p.cls(1);p.rect(0,36,240,110,5);p.circ(190,51,13,10)
+        p.cls(1);p.rect(0,36,240,110,5);p.circ(201,44,13,10);p.circ(206,39,11,5)
         for i in range(15):
             x=i*17;h=22+(i*19)%39;p.rect(x,150-h,15,h,1)
             for yy in range(153-h,148,8):
@@ -757,15 +991,12 @@ class Game:
         p.line(5,145,34,145,7)
         x=min(141,32+f*1.45)
         sprite('run%d'%((f//3)%8) if f<76 else 'idle0',x-12,128)
-        if f<100:
-            cx=168;cy=159
-        else:
-            cx=151;cy=143
-        # Small original tuxedo cat, ears, white bib, curling tail.
-        p.rect(cx-6,cy-5,11,8,0);p.circ(cx-6,cy-1,4,0);p.circ(cx+4,cy-5,5,0)
-        p.tri(cx,cy-8,cx+1,cy-14,cx+5,cy-8,0);p.tri(cx+5,cy-8,cx+9,cy-14,cx+9,cy-7,0)
-        p.rect(cx+2,cy-5,5,6,7);p.pset(cx+2,cy-7,10);p.pset(cx+7,cy-7,10)
-        p.line(cx-8,cy-1,cx-13,cy-6-(f//8)%3,0)
+        # Small silhouette, including the jump into Denko's arms.
+        q=clamp((f-76)/24.,0.,1.)
+        cx=int(168-17*q);cy=int(160-17*q-13*math.sin(q*math.pi))
+        p.rect(cx-4,cy-3,8,5,0);p.circ(cx-4,cy-1,2,0);p.circ(cx+3,cy-4,3,0)
+        p.tri(cx,cy-5,cx+1,cy-9,cx+3,cy-5,0);p.tri(cx+3,cy-5,cx+6,cy-9,cx+6,cy-5,0)
+        p.line(cx-5,cy-1,cx-8,cy-4-(f//8)%2,0)
         centered(14,'FOUND YOU!' if f>=76 else 'ROOFTOP')
         if f>=100:p.text(149,118,'MEOW!',7)
     def draw_bomb(self,x,y,fuse,held=False):
@@ -775,6 +1006,8 @@ class Game:
     def draw(self):
         if self.mode=='title':
             p.blt(0,0,2,0,0,240,240)
+            p.rect(174,183,38,18,8 if self.hard else 5);p.rectb(174,183,38,18,10 if self.hard else 6)
+            p.text(185,190,'HARD',7)
             # Replace the baked key labels without changing the title artwork.
             for y,k in ((79,'A'),(105,'Z'),(133,'X'),(161,'C')):
                 p.rect(134,y-8,29,17,5);p.text(137,y-3,k,7)
@@ -787,75 +1020,133 @@ class Game:
             if self.ending_frame<150:
                 self.draw_rooftop();return
             p.blt(0,0,2,0,0,240,240)
+            if self.ending_frame<190:return
             # Distant signs shimmer without allocating a fourth image bank.
-            for i,(x,y,w) in enumerate(((158,110,17),(198,126,20),(173,145,13),(219,102,12))):
-                p.line(x,y,x+w,y,(14 if (self.ending_frame//18+i)%4 else 2) if i%2==0 else (12 if (self.ending_frame//23+i)%5 else 5))
-            if self.ending_frame>=180:
+            # Small signs on building faces, never floating in the sky.
+            for i,(x,y,w,col) in enumerate(((144,126,8,14),(158,133,9,12),(193,154,9,10),(221,158,8,14))):
+                if (self.ending_frame//(19+i*5)+i)%5:
+                    p.line(x,y,x+w-1,y,col);p.pset(x,y+1,col)
+                else:p.line(x,y,x+w-1,y,5)
+            if self.ending_frame>=220:
                 centered(221,'PRESS START')
             return
+        if self.mode=='last_intro':
+            p.cls(1);centered(12,'LAST STAGE');centered(36,'CONTROLS CHANGE')
+            # Direction pad: the same four actions as the vertical touch panel.
+            for x,y in ((84,58),(8,99),(84,99),(160,99)):
+                p.rect(x,y,72,36,5);p.rectb(x,y,72,36,6)
+            label(96,77,'WIRE');label(20,118,'LEFT');label(96,118,'REEL');label(166,118,'RIGHT')
+            p.line(120,63,120,73,7);p.line(115,68,120,63,7);p.line(120,63,125,68,7)
+            p.line(39,108,49,108,7);p.line(39,108,44,103,7);p.line(39,108,44,113,7)
+            p.line(120,104,120,114,7);p.line(115,109,120,114,7);p.line(120,114,125,109,7)
+            p.line(191,108,201,108,7);p.line(201,108,196,103,7);p.line(201,108,196,113,7)
+            centered(139,'GROUND: MOVE');centered(155,'ON WIRE: KICK');centered(171,'HOLD: SWING')
+            centered(192,'PRESS START');centered(213,'UP/Z/SPACE OR TAP')
+            return
         c=int(self.camera)+(1 if self.shake and self.frame%2 else 0)
-        p.clip(0,24,240,192);self.draw_factory(c)
-        for i,(_,_,typ,throw) in enumerate(self.monsters):
-            if i in self.dead:continue
-            x,y=self.enemy_pos(i);y-=self.cam_y
-            if c-30<x<c+270 and 0<y<245:
-                pose=2 if self.enemy_hop(i)>1 else int(self.t*(4+typ*2)+i)%4
-                sprite('e%d_%d'%(typ,pose),x-c-12,y-18,True)
-                if i==self.guard:
-                    p.circb(int(x-c),int(y-22),4,10);p.pset(int(x-c),int(y-22),8)
-                    if self.guard_windup>0:self.draw_bomb(x-c+10,y-20,2.)
-                elif typ==1:self.draw_bomb(x-c+10,y-10,3.)
-        for i in range(len(self.drones)):
-            if i in self.dead_drones:continue
-            x,y=self.drone_pos(i);y-=self.cam_y
-            if c-20<x<c+260 and 0<y<245:sprite('drone',x-c-12,y-12)
-        for i in range(len(self.hearts)):
-            if i in self.hearts_taken:continue
-            hx,hy=self.heart_pos(i);hx-=c;hy-=self.cam_y
-            if -8<hx<248 and 24<hy<216:heart_icon(hx-6,hy-6,True,True)
-        for b in self.balls:p.circ(int(b[0]-c),int(b[1]-self.cam_y),4,7);p.circb(int(b[0]-c),int(b[1]-self.cam_y),4,8)
-        for b in self.bombs:self.draw_bomb(b[0]-c,b[1]-self.cam_y,b[4])
-        if self.held_bomb:self.draw_bomb(self.x-c+11*self.facing,self.y-self.cam_y-12,BOMB_FUSE,True)
-        a=self.target()
-        if a:p.circb(int(a[0]-c),int(a[1]-self.cam_y),8,7 if self.frame%12<6 else 10)
-        for x,y in self.trail:p.circ(int(x-c),int(y-self.cam_y),3,12)
+        light=self.blackout_light()
+        palette=getattr(p,'pal',None) if light==2 else None
+        if palette is not None:
+            # Keep silhouettes and wire legible without a white/fullscreen flash.
+            colors=(0,0,2,0,2,0,4,8,8,4,8,2,2,2,4,4)
+            for src,dst in enumerate(colors):palette(src,dst)
+        p.clip(0,24,240,192)
         x=int(self.x-c);y=int(self.y-self.cam_y)
-        if self.hook:
-            ax,ay=self.hook;ax=int(ax-c);ay=int(ay-self.cam_y);d=math.sqrt((self.x-self.hook[0])**2+(self.y-self.hook[1])**2)
-            col=(8 if self.frame%2 else 7) if self.wire_lost else (7 if self.reeling else (10 if d>self.length+12 else 13))
-            sag=min(20,max(0,self.length-d)*.6)
-            mx=(ax+x)//2;my=(ay+y-8)//2+int(sag)
-            p.line(ax,ay,mx,my,col);p.line(mx,my,x+7,y-8,col);p.circ(ax,ay,2,7)
-        if self.inv==0 or self.frame%4<2:
-            if self.kick>0.:
-                elapsed=KICK_TIME-self.kick
-                pose=1 if elapsed<KICK_ACTIVE else (2 if elapsed<.30 else 3)
-                sprite(('kick' if self.ground else 'air')+str(pose),x-20,y-20,self.kick_dir<0)
-            elif self.freeze or self.stretch>.08:
-                sprite('jump2',x-16,y-15);p.line(x-19,y+14,x-9,y+14,10);p.line(x+9,y+14,x+19,y+14,10)
-            elif self.spin:
-                i=min(11,int(self.spin*12));p.blt(x-24,y-24,2,(i%5)*48,(i//5)*48,48,48,3)
-            elif self.hook:sprite('jump0',x-16,y-20)
-            elif self.ground:sprite('idle0' if self.door_wait and abs(self.vx)<1. else 'run%d'%(int(self.t*12)%8),x-16,y-20)
-            else:sprite('jump%d'%(0 if self.vy<0 else 2),x-16,y-20)
-        # Edge marker stays in the playfield while the character is offscreen.
-        if x<6 and (self.hook is not None or self.snap_fall):
-            yy=int(clamp(y,32,207));col=8 if self.wire_lost or self.snap_fall else 10
-            p.line(2,yy,9,yy-5,col);p.line(2,yy,9,yy+5,col)
-        for a in self.particles:p.pset(int(a[0]-c),int(a[1]-self.cam_y),a[5])
-        for gx,gy,vx,vy,life,i in self.glass_shards:
-            xx=int(gx-c);yy=int(gy-self.cam_y);a=i+life*17.
-            dx=int(4*math.cos(a));dy=int(4*math.sin(a))
-            p.line(xx,yy,xx+dx,yy+dy,7 if i%3==0 else 12)
-            p.line(xx+dx,yy+dy,xx-dy//2,yy+dx//2,6)
+        if light!=1:
+            self.draw_factory(c)
+            for i,(_,_,typ,throw) in enumerate(self.monsters):
+                if i in self.dead:continue
+                x,y=self.enemy_pos(i);y-=self.cam_y
+                if c-30<x<c+270 and 0<y<245:
+                    pose=2 if self.enemy_hop(i)>1 else int(self.t*(4+typ*2)+i)%4
+                    sprite('e%d_%d'%(typ,pose),x-c-12,y-18,True)
+                    if i==self.guard:
+                        p.circb(int(x-c),int(y-22),4,10);p.pset(int(x-c),int(y-22),8)
+                        if self.guard_windup>0:self.draw_bomb(x-c+10,y-20,2.)
+                    elif typ==1:self.draw_bomb(x-c+10,y-10,3.)
+            for i in range(len(self.drones)):
+                if i in self.dead_drones:continue
+                x,y=self.drone_pos(i);y-=self.cam_y
+                if c-20<x<c+260 and 0<y<245:sprite('drone',x-c-12,y-12)
+            for i in range(len(self.hearts)):
+                if i in self.hearts_taken:continue
+                hx,hy=self.heart_pos(i);hx-=c;hy-=self.cam_y
+                if -8<hx<248 and 24<hy<216:heart_icon(hx-6,hy-6,True,True)
+            for b in self.balls:p.circ(int(b[0]-c),int(b[1]-self.cam_y),4,7);p.circb(int(b[0]-c),int(b[1]-self.cam_y),4,8)
+            for b in self.bombs:self.draw_bomb(b[0]-c,b[1]-self.cam_y,b[4])
+            if self.held_bomb:self.draw_bomb(self.x-c+11*self.facing,self.y-self.cam_y-12,BOMB_FUSE,True)
+            a=self.target()
+            if a:p.circb(int(a[0]-c),int(a[1]-self.cam_y),8,7 if self.frame%12<6 else 10)
+            for x,y in self.trail:p.circ(int(x-c),int(y-self.cam_y),3,12)
+            x=int(self.x-c);y=int(self.y-self.cam_y)
+            if self.hook:
+                ax,ay=self.hook;ax=int(ax-c);ay=int(ay-self.cam_y);d=math.sqrt((self.x-self.hook[0])**2+(self.y-self.hook[1])**2)
+                col=(8 if self.frame%2 else 7) if self.wire_lost else (7 if self.reeling else (10 if d>self.length+12 else 13))
+                sag=min(20,max(0,self.length-d)*.6)
+                mx=(ax+x)//2;my=(ay+y-8)//2+int(sag)
+                p.line(ax,ay,mx,my,col);p.line(mx,my,x+7*self.facing,y-8,col);p.circ(ax,ay,2,7)
+            if self.inv==0 or self.frame%4<2:
+                if self.kick>0.:
+                    elapsed=KICK_TIME-self.kick
+                    pose=1 if elapsed<KICK_ACTIVE else (2 if elapsed<.30 else 3)
+                    sprite(('kick' if self.ground else 'air')+str(pose),x-20,y-20,self.kick_dir<0)
+                elif self.freeze or self.stretch>.08:
+                    sprite('jump2',x-16,y-15,self.vertical and self.facing<0);p.line(x-19,y+14,x-9,y+14,10);p.line(x+9,y+14,x+19,y+14,10)
+                elif self.spin:
+                    i=min(11,int(self.spin*12));p.blt(x-24,y-24,2,(i%5)*48,(i//5)*48,-48 if self.vertical and self.facing<0 else 48,48,3)
+                elif self.hook:sprite('jump0',x-16,y-20,self.vertical and self.facing<0)
+                elif self.ground:sprite('idle0' if self.door_wait and abs(self.vx)<1. else 'run%d'%(int(self.t*12)%8),x-16,y-20,self.vertical and self.facing<0)
+                else:sprite('jump%d'%(0 if self.vy<0 else 2),x-16,y-20,self.vertical and self.facing<0)
+            # Edge marker stays in the playfield while the character is offscreen.
+            if x<6 and (self.hook is not None or self.snap_fall):
+                yy=int(clamp(y,32,207));col=8 if self.wire_lost or self.snap_fall else 10
+                p.line(2,yy,9,yy-5,col);p.line(2,yy,9,yy+5,col)
+            for a in self.particles:p.pset(int(a[0]-c),int(a[1]-self.cam_y),a[5])
+            for gx,gy,vx,vy,life,i in self.glass_shards:
+                xx=int(gx-c);yy=int(gy-self.cam_y);a=i+life*17.
+                dx=int(4*math.cos(a));dy=int(4*math.sin(a))
+                p.line(xx,yy,xx+dx,yy+dy,7 if i%3==0 else 12)
+                p.line(xx+dx,yy+dy,xx-dy//2,yy+dx//2,6)
+        if palette is not None:palette()
+        if light==1:
+            # Explicit black field also works on renderers with incomplete pal support.
+            p.rect(0,24,240,192,0)
+            if self.hook:
+                p.line(int(self.hook[0]-c),int(self.hook[1]-self.cam_y),x+7,y-8,1)
+                p.circ(int(self.hook[0]-c),int(self.hook[1]-self.cam_y),2,1)
+        elif light==2:
+            # Emergency lamps, sparse red highlights; HUD remains unaffected.
+            if palette is None:
+                p.rect(0,24,240,192,0)
+                for ax,ay,w in self.platforms:
+                    if ax+w>=c and ax<c+240:p.line(int(ax-c),int(ay-self.cam_y),int(ax+w-c),int(ay-self.cam_y),2)
+                if self.hook:p.line(int(self.hook[0]-c),int(self.hook[1]-self.cam_y),x+7,y-8,4)
+                p.circb(x,y,9,4)
+                for i in range(len(self.monsters)):
+                    if i not in self.dead:
+                        ex,ey=self.enemy_pos(i);p.rectb(int(ex-c)-7,int(ey-self.cam_y)-18,14,18,4)
+            for xx in (15,120,225):
+                p.rect(xx-5,28,10,4,2);p.rect(xx-3,29,6,2,8)
+        if self.mode=='play' and self.blackout_first and self.blackout_tick>=BLACKOUT_FLICKER:
+            p.rect(58,102,124,24,0);centered(107,'BLACK OUT')
         p.clip()
-        p.rect(0,0,240,24,1);label(3,4,'A%d %02d'%(self.stage+1,max(0,int(LIMITS[self.stage]-self.t+.99))));label(96,4,'%d%%'%clamp(int((170-self.y)*100/(170-V_GOAL)) if self.vertical else int(self.x*100/FINISH),0,100))
-        label(154,4,'R17')
+        p.rect(0,0,240,24,1);label(3,4,'A%d %02d'%(self.stage+1,max(0,int(LIMITS[self.stage]-self.t+.99))));label(96,4,'%d%%'%clamp(int((170-self.y)*100/(170-V_GOAL)) if self.vertical else int(self.x*100/self.finish),0,100))
+        label(142 if self.hard else 154,4,'HARD' if self.hard else 'R38')
         if self.exit_blocked and not self.rubble:label(3,25,'BEAT GUARD')
         for i in range(3):heart_icon(194+i*15,6,i<self.hp)
-        for i,s in enumerate(('KICK','JUMP','WIRE','REEL')):
-            p.rect(i*60,216,60,24,8 if (i==0 and self.kick>0.) or (i==2 and self.hook) or (i==3 and self.reeling) else 1);p.rectb(i*60,216,60,24,7);label(i*60+6,221,s)
-        if self.t<1.8 and self.mode=='play':
+        if self.vertical:
+            if self.hanging_kick_mode():
+                buttons=('KICK','WIRE','REEL','KICK')
+                active=(self.kick>0. and self.kick_dir<0,self.hook is not None,self.reeling,self.kick>0. and self.kick_dir>0)
+            else:
+                buttons=('LEFT','WIRE','REEL','RIGHT')
+                active=(self.move_left(),self.hook is not None,self.reeling,self.move_right())
+        else:
+            buttons=('KICK','JUMP','WIRE','REEL')
+            active=(self.kick>0.,False,self.hook is not None,self.reeling)
+        for i,s in enumerate(buttons):
+            p.rect(i*60,216,60,24,8 if active[i] else 1);p.rectb(i*60,216,60,24,7);label(i*60+(60-len(s)*12)//2,221,s)
+        if self.t<1.8 and self.mode=='play' and not self.vertical:
             p.rect(6,87,228,50,1);centered(89,STAGE_NAMES[self.stage]);centered(105,'TAP ANCHOR' if self.vertical else 'JUMP TO RELEASE');centered(121,'REEL TO CLIMB')
         if self.mode!='play':
             p.rect(10,77,220,91,1);p.rectb(10,77,220,91,7)
